@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ChatMemory v1.1 初始化脚本
+ChatMemory v1.4 初始化脚本
 
 Usage:
   python setup.py init      创建目录结构 + 生成默认配置
@@ -25,6 +25,7 @@ REQUIRED_DIRS = [
     "exports/wechat",
     "exports/qq",
     "tool",
+    "vaults/default",           # v1.2 Obsidian knowledge graph
 ]
 
 DEFAULT_CONFIG = {
@@ -62,23 +63,34 @@ DEFAULT_CONFIG = {
         },
     },
     "output": {"include_audit_samples": True, "max_audit_samples": 20},
+    "obsidian": {
+        "_comment": "Obsidian private knowledge base generation (v1.4)",
+        "enabled": False,
+        "vault_path": "E:/chatmemory/vaults/default",
+        "template_path": "E:/chatmemory/obsidian_template",
+        "topic_threshold": 3,
+        "relationship_types": ["uses","depends_on","implements","configured_in","has_field","mentions","compares","shares","decides","discovered","alternative_to","supersedes","example_of","part_of","related_to"],
+        "incremental": True,
+        "confidence_threshold": 0.4,
+        "graph_analysis": {"max_candidates_per_batch": 50, "output_format": "graph.json"}
+    },
 }
 
 
 def cmd_init():
     """Create directory structure and default config."""
-    print("ChatMemory v1.1 — Initializing...")
+    print("ChatMemory v1.4 — Initializing...")
     print()
 
     # 1. Create directories
-    print("[1/5] Creating directories...")
+    print("[1/7] Creating directories...")
     for d in REQUIRED_DIRS:
         path = PROJECT_ROOT / d
         path.mkdir(parents=True, exist_ok=True)
         print(f"  OK  {d}/")
 
     # 2. Copy config if not exists
-    print("[2/5] Checking config.json...")
+    print("[2/7] Checking config.json...")
     cfg_path = PROJECT_ROOT / "config.json"
     if not cfg_path.exists():
         with open(cfg_path, "w", encoding="utf-8") as f:
@@ -88,7 +100,7 @@ def cmd_init():
         print(f"  Already exists ({cfg_path})")
 
     # 3. Copy cleaning_rules.json
-    print("[3/5] Copying cleaning_rules.json...")
+    print("[3/7] Copying cleaning_rules.json...")
     rules_src = Path(__file__).parent / "cleaning_rules.json"
     rules_dst = PROJECT_ROOT / "cleaning_rules.json"
     if not rules_dst.exists() and rules_src.exists():
@@ -111,7 +123,7 @@ def cmd_init():
         print(f"    Download from: https://github.com/url-md/releases")
 
     # 5. Check WeFlow
-    print("[5/5] WeFlow...")
+    print("[5/7] WeFlow...")
     weflow_exe = PROJECT_ROOT / "tool" / "WeFlow" / "WeFlow.exe"
     weflow_installer = Path(__file__).parent / "deps" / "WeFlow-4.5.1-x64-Setup.exe"
     if weflow_exe.exists():
@@ -127,11 +139,11 @@ def cmd_init():
         print(f"    安装后开启 HTTP API (设置 → HTTP API)")
 
     # 6. Install sub-skills for Claude Code
-    print("[6/6] Installing Claude Code sub-skills...")
+    print("[6/7] Installing Claude Code sub-skills...")
     skills_dir = Path.home() / ".claude" / "skills"
     sub_skills_src = Path(__file__).parent / "sub-skills"
     if sub_skills_src.is_dir():
-        for sub in ["chatmemory-wechat", "chatmemory-qq"]:
+        for sub in ["chatmemory-wechat", "chatmemory-qq", "chatmemory-obsidian"]:
             src = sub_skills_src / sub / "SKILL.md"
             dst_dir = skills_dir / sub
             dst = dst_dir / "SKILL.md"
@@ -141,6 +153,17 @@ def cmd_init():
                 print(f"  OK  /{sub} ({dst})")
     else:
         print("  SKIP — sub-skills/ not found")
+
+    # 7. Copy Obsidian vault template (v1.2)
+    print("[7/7] Copying Obsidian vault template...")
+    vault_template_src = Path(__file__).parent / "obsidian_template"
+    vault_default_dst = PROJECT_ROOT / "vaults" / "default"
+    if vault_template_src.is_dir():
+        if not vault_default_dst.exists():
+            shutil.copytree(vault_template_src, vault_default_dst)
+            print(f"  OK  obsidian_template/ → {vault_default_dst}")
+        else:
+            print(f"  Already exists ({vault_default_dst})")
 
     print()
     print("Setup complete!")
@@ -160,7 +183,7 @@ def cmd_init():
 
 def cmd_check():
     """Check all dependencies."""
-    print("ChatMemory v1.1 — Dependency Check")
+    print("ChatMemory v1.4 — Dependency Check")
     print()
     ok = 0
     fail = 0
@@ -176,6 +199,9 @@ def cmd_check():
         ("QCE (QQ)", lambda: (Path(r"E:\chatmemory\tool\QCE\NapCat-QCE-Windows-x64\launcher-user.bat")).exists()),
         ("WeFlow.exe", lambda: (PROJECT_ROOT / "tool" / "WeFlow" / "WeFlow.exe").exists()),
         ("CHATMEMORY_WEFLOW_TOKEN", lambda: bool(os.environ.get("CHATMEMORY_WEFLOW_TOKEN"))),
+        # v1.2 Obsidian
+        ("hanlp (pip)", lambda: _check_pip("hanlp")),
+        ("Obsidian template", lambda: (Path(__file__).parent / "obsidian_template" / "_moc" / "Home.md").is_file()),
     ]
 
     for name, check in checks:

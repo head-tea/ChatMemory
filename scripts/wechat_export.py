@@ -7,13 +7,29 @@ Usage:
   python wechat_export.py --contact "罗小罗"  # Export matching contacts
   python wechat_export.py --all --days 7     # Export last 7 days only
 """
-import sys, os, time, json, argparse, urllib.request, urllib.error
+import sys, os, time, json, argparse, unicodedata, urllib.request, urllib.error, urllib.parse
 
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SKILL_DIR)
 sys.path.insert(0, os.path.join(SKILL_DIR, 'scripts'))
 
 from utils import WEFLOW_API, TOKEN, RAW_EXPORT_DIR, EXPORTS_DIR, safe_filename
+
+# ── v1.3: Force UTF-8 on Windows to prevent console encoding issues ──
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        if hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+def _norm_name(s: str) -> str:
+    """Normalize a name for cross-encoding-safe comparison."""
+    if not s:
+        return ""
+    return unicodedata.normalize("NFKC", s).casefold().strip()
 
 os.makedirs(RAW_EXPORT_DIR, exist_ok=True)
 os.makedirs(EXPORTS_DIR, exist_ok=True)
@@ -39,9 +55,13 @@ def api(path, params=None, retries=_MAX_RETRIES):
     Raises ApiError subclasses for structured error handling.
     Uses exponential-backoff retry for transient failures.
     """
-    qs = ""
-    if params:
-        qs = '&'.join(f"{k}={urllib.parse.quote(str(v))}" for k, v in params.items())
+    if not TOKEN:
+        raise AuthError(
+            "Environment variable CHATMEMORY_WEFLOW_TOKEN is not set. "
+            "It is required only when calling the WeFlow API."
+        )
+
+    qs = urllib.parse.urlencode(params, doseq=True) if params else ""
     url = f"{WEFLOW_API}{path}"
     if qs:
         url += "?" + qs
@@ -119,25 +139,72 @@ def launch_weflow():
     return False
 
 def get_name_map():
-    """Get display name -> username mapping from contacts/sessions."""
+    """Get display name -> username mapping from contacts/sessions (paginated)."""
     name_map = {}
-    # Also get from contacts for non-session contacts
-    contacts = api("/api/v1/contacts")
-    for c in contacts.get('contacts', []):
-        uid = c.get('username', '')
-        name = c.get('displayName', '') or c.get('nickname', '') or uid
-        name_map[uid] = name
+    offset = 0
+    limit = 500
+    stalled = 0
+    prev_count = 0
+    while True:
+        contacts = api("/api/v1/contacts", {'offset': offset, 'limit': limit})
+        clist = contacts.get('contacts', [])
+        if not clist:
+            break
+        new_in_page = 0
+        for c in clist:
+            uid = c.get('username', '')
+            name = c.get('displayName', '') or c.get('nickname', '') or uid
+            if uid not in name_map:
+                name_map[uid] = name
+                new_in_page += 1
+        # Stall guard: no new contacts for 2 consecutive pages
+        if new_in_page == 0:
+            stalled += 1
+            if stalled >= 2:
+                break
+        else:
+            stalled = 0
+        if len(clist) < limit:
+            break
+        offset += len(clist)
     return name_map
 
 def get_sessions(keyword=None):
-    """Get all chat sessions, optionally filtered by keyword."""
-    sessions = api("/api/v1/sessions", {'limit': 500})
-    result = sessions.get('sessions', [])
+    """Get all chat sessions with pagination, optionally filtered by keyword."""
+    result = []
+    seen = set()
+    offset = 0
+    limit = 500
+    stalled = 0
+    while True:
+        sessions = api("/api/v1/sessions", {'offset': offset, 'limit': limit})
+        slist = sessions.get('sessions', [])
+        if not slist:
+            break
+        new_in_page = 0
+        for s in slist:
+            uid = s.get('username', '')
+            if uid not in seen:
+                seen.add(uid)
+                result.append(s)
+                new_in_page += 1
+        # Stall guard: no new sessions for 2 consecutive pages → exit
+        if new_in_page == 0:
+            stalled += 1
+            if stalled >= 2:
+                break
+        else:
+            stalled = 0
+        if len(slist) < limit:
+            break
+        offset += len(slist)
+
     if keyword:
         kw = keyword.lower()
         result = [s for s in result
                   if kw in (s.get('displayName', '') or '').lower()
-                  or kw in (s.get('username', '') or '').lower()]
+                  or kw in (s.get('username', '') or '').lower()
+                  or kw in (s.get('nickname', '') or '').lower()]
     return result
 
 def export_session(session, output_dir, days=None):
@@ -162,10 +229,23 @@ def export_session(session, output_dir, days=None):
     print(f"  [{name}] Fetching...", end='', flush=True)
 
     all_msgs = []
+    seen_msg_ids = set()
     offset = 0
     batch = 100
+    stalled = 0
+    max_pages = 500  # v1.3: hard ceiling to prevent infinite loops
+    max_elapsed = 300  # v1.3: max seconds before giving up
+    t_start = time.time()
 
-    while True:
+    for page_num in range(max_pages):
+        elapsed = time.time() - t_start
+        if elapsed > max_elapsed:
+            import logging
+            log = logging.getLogger('chatmemory.cleaner')
+            log.warning(f"Export timeout for {name} after {elapsed:.0f}s "
+                        f"— saved {len(all_msgs)} messages so far")
+            break
+
         params = {
             'talker': talker,
             'offset': offset,
@@ -176,14 +256,56 @@ def export_session(session, output_dir, days=None):
 
         resp = api("/api/v1/messages", params)
         msgs = resp.get('messages', [])
+        # v1.3.4: WeFlow API cold-start — first request after idle may return 0.
+        # Retry once after a short delay to handle this.
+        if not msgs and page_num == 0:
+            time.sleep(0.5)
+            resp = api("/api/v1/messages", params)
+            msgs = resp.get('messages', [])
         if not msgs:
             break
 
-        all_msgs.extend(msgs)
+        # Deduplicate by message id (v1.3: use API's actual field names)
+        new_count = 0
+        for m in msgs:
+            mid = (str(m.get('localId') or m.get('serverId') or
+                       m.get('id') or m.get('messageId') or ''))
+            if not mid:
+                # Robust fallback: time + sender + localType + content hash
+                ct = m.get('createTime', '')
+                su = m.get('senderUsername', '')
+                lt = m.get('localType', '')
+                co = (m.get('content', '') or '')[:40]
+                mid = f"{ct}_{su}_{lt}_{hash(co)}"
+            if mid not in seen_msg_ids:
+                seen_msg_ids.add(mid)
+                all_msgs.append(m)
+                new_count += 1
 
-        if not resp.get('hasMore', False) or len(msgs) < batch:
+        # v1.3: progress log every 5 pages
+        if page_num % 5 == 0 and page_num > 0:
+            print(f" [{len(all_msgs)}]", end='', flush=True)
+
+        # Stop conditions
+        has_more = resp.get('hasMore', False)
+        if not has_more and len(msgs) < batch:
             break
-        offset += batch
+
+        # Stall guard: exit if no new messages for 3 consecutive pages
+        if new_count == 0:
+            stalled += 1
+            if stalled >= 3:
+                import logging
+                log = logging.getLogger('chatmemory.cleaner')
+                log.warning(f"Stall guard: {stalled} pages with no new messages for {name}")
+                break
+        else:
+            stalled = 0
+
+        # v1.3.1: offset by API-count (not dedup-count) — the API uses
+        # offset as a skip cursor; advancing by new_count causes overlapping
+        # pages and premature stall-guard exit on duplicate-heavy pages.
+        offset += len(msgs)
         time.sleep(0.15)
 
     print(f" {len(all_msgs)} msgs...", end='', flush=True)
@@ -252,13 +374,27 @@ def main():
     print(f"Found {len(sessions)} sessions")
 
     if args.contact:
-        kw = args.contact.lower()
-        if args.exact:
-            targets = [s for s in sessions if (s.get('displayName','') or '').lower() == kw]
-        else:
-            targets = [s for s in sessions if kw in (s.get('displayName','') or '').lower()]
+        kw = _norm_name(args.contact)
+        def _session_matches(s):
+            fields = [
+                _norm_name(s.get('displayName','') or ''),
+                _norm_name(s.get('username','') or ''),
+                _norm_name(s.get('nickname','') or ''),
+            ]
+            return any(kw == f if args.exact else kw in f for f in fields if f)
+        targets = [s for s in sessions if _session_matches(s)]
         if not targets:
             print(f"[!] No contact matching '{args.contact}' found.")
+            # v1.3: print close candidates for user convenience
+            candidates = []
+            for s in sessions:
+                dn = s.get('displayName','')
+                if dn and (_norm_name(args.contact)[:3] in _norm_name(dn)):
+                    candidates.append(f"  - {dn} ({s.get('username','')})")
+            if candidates:
+                print("  Did you mean one of these?")
+                for c in candidates[:10]:
+                    print(c)
             sys.exit(1)
         print(f"Matched {len(targets)} contact(s)")
     else:

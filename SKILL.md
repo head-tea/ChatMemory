@@ -2,11 +2,11 @@
 name: chatmemory
 description: >-
   Export WeChat/QQ chat records via WeFlow (WeChat) or QCE+NapCatQQ (QQ) HTTP APIs.
-  Automatically launches the export tool, exports chats, runs 6-stage cleaning pipeline,
-  and generates NotebookLM deep analysis reports (daily/weekly PDF + deep-dive PDF + mind map).
-  Two sub-commands: /chatmemory-wechat (WeChat) and /chatmemory-qq (QQ).
-  Use when the user asks to export chat history, clean chat logs, generate reports,
-  or analyze group discussions.
+  Full pipeline: export → clean → knowledge graph (Obsidian vault) → NotebookLM analysis.
+  Sub-commands: /chatmemory-wechat, /chatmemory-qq, /chatmemory-obsidian,
+  /chatmemory-obsidian-then-notebooklm, /chatmemory-obsidian-upgrade (v1.3).
+  Use when the user asks to export chat history, build knowledge graphs,
+  generate reports, or search the knowledge base.
 ---
 
 # ChatMemory — 聊天记录自动化导出
@@ -51,6 +51,34 @@ python scripts/qq_export.py --contact "群名" --exact
 **Token**: 无（localhost 白名单）
 **API**: `http://127.0.0.1:3001` (OneBot POST + JSON body)
 
+### `/chatmemory-obsidian` — Obsidian 知识图谱 (v1.3)
+
+| 步骤 | 脚本 | 说明 |
+|------|------|------|
+| 1. 候选 | `scripts/graph_extractor.py` | 线程分离 + 三元组候选 |
+| 2. 分析 | Claude Code | 实体归一化 + 关系发现 (17种) |
+| 3. 校准 | `scripts/graph_calibrator.py` | 双轴 (maturity_state + freshness_weight) |
+| 4. 矛盾 | `scripts/contradiction_resolver.py` | preferred/normal/deprecated |
+| 5. 校验 | `scripts/schema_validator.py` | Schema v4 阻断不合格 |
+| 6. Vault | `scripts/obsidian_writer.py` | .md + MOC + _timeline_ |
+
+```bash
+python scripts/chat_cleaner.py input.txt --obsidian                # 图谱 + NotebookLM 文件
+python scripts/chat_cleaner.py input.txt --obsidian-only            # 仅图谱
+```
+
+### 🆕 `/chatmemory-obsidian-then-notebooklm` — 图谱+NotebookLM 全自动 (v1.3)
+
+```bash
+python scripts/chat_cleaner.py input.txt --obsidian-then-notebooklm # 全自动
+```
+
+### 🆕 `/chatmemory-obsidian-upgrade` — 更新项目到图谱 (v1.3)
+
+```bash
+python scripts/chat_cleaner.py input.txt --obsidian-only           # 更新项目，仅出图谱
+```
+
 ### 通用清洗与分析 / Shared Pipeline
 
 ```bash
@@ -76,6 +104,9 @@ python scripts/chatmemory_notebooklm.py mind-map --group "群名"
 |--------|------|
 | "导出微信聊天记录" / `/chatmemory-wechat` | 微信全流程 |
 | "导出QQ聊天记录" / `/chatmemory-qq` | QQ 全流程 |
+| `/chatmemory-obsidian` / "生成知识图谱" | Obsidian KG 全流程 |
+| `/chatmemory-obsidian-then-notebooklm` / "全自动图谱加 NotebookLM" | KG + NotebookLM |
+| `/chatmemory-obsidian-upgrade` / "升级图谱" | v1.2 → v1.3 升级 |
 | "导出最近一周的聊天记录" | 自动判断平台 |
 | "分析群聊" / "生成日报" / "生成周报" | 清洗 + NotebookLM 分析 |
 | `/chatmemory-notebooklm` | NotebookLM 管道 |

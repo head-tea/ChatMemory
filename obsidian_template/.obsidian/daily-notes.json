@@ -1,0 +1,5 @@
+{
+  "folder": "_timeline",
+  "template": "_templates/daily.md",
+  "format": "YYYY-MM-DD"
+}

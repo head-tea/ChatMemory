@@ -1,332 +1,384 @@
 <p align="center">
-  <img src="assets/image1.png" alt="ChatMemory" width="600">
+  <img src="assets/image1.png" alt="ChatMemory" width="680">
 </p>
 
-<p align="center"><em>🎈 六一儿童节快乐！Happy Children's Day! — 也纪念 ChatMemory 插件的诞生 🎂</em></p>
-
----
-
-# ChatMemory v1.1
+<h1 align="center">ChatMemory v1.4</h1>
 
 <p align="center">
-  <strong>微信/QQ 聊天记录 → 清洗 → NotebookLM 深度分析</strong><br>
-  <em>WeChat / QQ Chat Record → Clean → AI Intelligence Extraction</em><br>
-  <em>Built on WeFlow + QQChatExporter + Claude Code · Academic Research Tool</em>
+  <strong>让每一次对话，都成为你的长期知识资产。</strong><br>
+  <sub>Turn conversations into a private knowledge base that keeps growing with you.</sub>
 </p>
 
 <p align="center">
-  <a href="#-快速开始-quick-start">快速开始</a> •
-  <a href="TUTORIAL.md">📖 新手教程</a> •
-  <a href="#-产出成果-what-it-produces">产出成果</a> •
-  <a href="#-管道架构-pipeline">管道架构</a> •
-  <a href="#-清洗策略-cleaning-strategy">清洗策略</a> •
-  <a href="#-深度分析-deep-analysis">深度分析</a> •
-  <a href="#-安装-installation">安装</a> •
-  <a href="#️-免责声明-disclaimer">免责声明</a>
+  <img alt="Version" src="https://img.shields.io/badge/version-v1.4-7c3aed?style=for-the-badge">
+  <img alt="Private Knowledge Base" src="https://img.shields.io/badge/Private-Knowledge%20Base-111827?style=for-the-badge">
+  <img alt="Local First" src="https://img.shields.io/badge/Local-First-0f766e?style=for-the-badge">
+  <img alt="Obsidian Native" src="https://img.shields.io/badge/Obsidian-Native-7c3aed?style=for-the-badge&logo=obsidian&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/Python-3.7%2B-2563eb?style=for-the-badge&logo=python&logoColor=white">
 </p>
-
----
-
-## 📦 产出成果 / What It Produces
-
-| 产出 / Output | 格式 / Format | 说明 / Description |
-|---------------|---------------|---------------------|
-| **每日情报日报** / Daily Briefing | PDF | AI 提炼的每日技术情报日报 / AI-distilled daily tech intelligence briefing |
-| **全景周报** / Weekly Panoramic Report | PDF | 一周讨论全景分析，NotebookLM 生成 / Full-week analysis by NotebookLM |
-| **专题深度报告** / Deep-Dive Topic Analysis | PDF | 指定关键词的专题深度挖掘 / Deep-dive on specific anchors |
-| **思维导图** / Mind Map | JSON | 结构化知识图谱 / Structured knowledge graph |
-| **清洗文本** / Cleaned Transcript | TXT | 去噪后可读聊天记录 / Denoised readable transcript |
-| **知识卡片** / Knowledge Cards | JSON | 结构化主题知识卡片 (schema v2) / Structured topic knowledge cards |
 
 <p align="center">
-  <img src="assets/exemple1.png" alt="日报封面示例" width="700">
+  <a href="#-为什么是-chatmemory">产品价值</a> ·
+  <a href="#-核心能力">核心能力</a> ·
+  <a href="#️-全链路架构">全链路架构</a> ·
+  <a href="#-快速开始">快速开始</a> ·
+  <a href="TUTORIAL.md">完整教程</a> ·
+  <a href="architecture.md">架构文档</a>
 </p>
-<p align="center"><em>▲ 日报 PDF 封面示例 — 包含执行摘要、核心情报和当日主题概览 / Daily Report Cover — Executive Summary, Key Insights & Topic Overview</em></p>
 
 ---
 
-## ⚠️ 免责声明 / Disclaimer
+## 把正在消失的聊天，变成真正属于你的知识
 
-### Robots Exclusion Protocol (RFC 9309)
+微信和 QQ 里保存着大量有价值的东西：一次关键讨论、一条踩坑经验、某位专家的判断、一个尚未实现的想法，以及团队在无数轮争论后形成的决策。
 
-**中文**: 本项目在抓取网页内容时严格遵守 **Robots Exclusion Protocol（机器人排除协议）**。所有 HTTP 请求均以 `chatmemory/1.0` 身份标识，在抓取每个 URL 之前检查目标网站的 `robots.txt`，遵守 `Disallow` 规则和 `Crawl-delay` 指令，绝不伪装浏览器或绕过访问控制。
+但聊天窗口并不是知识系统。消息会被新消息淹没，经验会在群成员之间反复重讲，重要结论最终只剩一句“我记得以前有人说过”。
 
-> **Robots Exclusion Protocol** 是网站与自动化爬虫之间通信的国际标准，规定了网站的哪些部分不应被自动化工具访问。我们无条件遵守这些规则。
+**ChatMemory v1.4 希望结束这种损耗。**
 
-**English**: This project strictly adheres to the **Robots Exclusion Protocol** when fetching web content. All HTTP requests identify as `chatmemory/1.0`, check `robots.txt` before fetching every URL, respect `Disallow` rules and `Crawl-delay` directives, and never impersonate a browser or bypass access controls.
+它将授权的微信与 QQ 聊天记录导出、清洗并重新理解，把碎片化对话组织成一个保存在本地、可以持续增量更新、能够搜索与追溯的私人知识库。知识不再被锁在聊天平台里，而是以 Markdown、JSON、双向链接、时间线和知识图谱的形式沉淀到你真正拥有的空间中。
 
-### 学术用途声明 / Academic Purpose Statement
-
-**中文**: 本项目基于学术研究目的开发。请负责任地使用：
-
-- ✅ 分析你自己的聊天记录
-- ✅ 学术研究中的授权数据处理
-- ❌ 未经他人同意抓取其聊天记录
-- ❌ 任何违反微信服务条款的行为
-- ❌ 大规模自动化数据采集
-
-**使用者须遵守相关法律法规。作者不对任何滥用行为承担责任。**
-
-**English**: This project is developed for academic research purposes. Use responsibly: analyze your own data, process authorized data in research. Do NOT scrape others' records without consent, violate WeChat ToS, or conduct large-scale automated collection. **Users must comply with applicable laws. The author assumes no liability for misuse.**
+> **这不只是聊天备份。** 这是一个把群聊经验转化为个人长期记忆的对话知识基础设施。
 
 ---
 
-## 🌍 兼容性 / Compatibility
+## ✨ 为什么是 ChatMemory
 
-| 组件 / Component | 状态 / Status | 备注 / Notes |
-|------------------|---------------|--------------|
-| **操作系统** / OS | Windows 专用 | WeFlow / QCE 均为 Windows 原生应用 |
-| **Claude Code** | ✅ 主要支持 | 推荐 v1.0.37 版本，最新版对 DeepSeek 等模型兼容性较差 |
-| **Codex** | 🔶 部分支持 | 基础导出/清洗可用，核心深层分析功能依赖 Claude Code + NotebookLM |
-| **微信版本** / WeChat | ≤ 4.1.10 | 目前仅支持 4.1.10 及以下版本 |
-| **QQ 版本** / QQ | QQ NT 9.9 | 通过 NapCatQQ (OneBot) 协议，首次扫码后自动登录 |
-| **Python** | 3.7+ | 已在 Python 3.13 上测试 |
+| 过去 | ChatMemory v1.4 |
+|---|---|
+| 聊天记录不断向上滚动 | **持续生长的私人知识库** |
+| 只能依赖关键词翻找 | **实体、关系、时间线与图遍历** |
+| 同一个问题被反复讨论 | **经验归并、证据聚合与矛盾发现** |
+| 报告生成后即成为静态文件 | **知识成熟度与新鲜度持续校准** |
+| 数据被困在微信和 QQ | **本地 Markdown / JSON / Obsidian Vault** |
+| 开始新项目时重新收集上下文 | **按项目描述装配相关知识子图** |
 
-### Claude Code 版本建议 / Version Recommendation
+### 你的知识库会记住什么？
 
-**中文**: 最新版本的 Claude Code 对 DeepSeek 等第三方模型的兼容性较差。建议使用 **v1.0.37** 版本以获得最佳体验：
-
-```bash
-# 安装指定版本的 Claude Code CLI
-npm install -g @anthropic-ai/claude-code@1.0.37
-```
-
-**English**: The latest Claude Code has poor compatibility with third-party models like DeepSeek. We recommend **v1.0.37** for the best experience.
-
-### 推荐：直接使用 Claude Code 本地适配 / Native Claude Code Setup
-
-**中文**: 我们强烈推荐直接在 Claude Code 中运行本项目——Claude Code 会自动加载 `SKILL.md` 和 `Claude.md` 中的配置，无需手动设置路径。
-
-**English**: We strongly recommend running this project directly within Claude Code — it auto-loads configurations from `SKILL.md` and `Claude.md` without manual path setup.
-
-**中文**: NotebookLM 对访问 IP 有较严格的要求——某些地区的 IP 可能无法正常使用。建议使用与 Google 账号注册地一致的网络环境。
-
-**English**: NotebookLM has strict IP requirements. Some regions may not be able to access it. Use a network environment consistent with your Google account's registered region.
+- 谁在某个方向上持续贡献高质量经验；
+- 某项工具如何配置、依赖什么、解决什么问题；
+- 团队做过哪些决定，以及决定形成的上下文；
+- 不同群聊对同一个问题是否存在冲突观点；
+- 一条知识是刚出现的线索，还是被多次验证的稳定经验；
+- 一个新项目最相关的概念、人物、工具、资源与知识缺口。
 
 ---
 
-## 🚀 快速开始 / Quick Start
+## 🚀 v1.4：从聊天处理管道到私人知识库
 
-### 推荐方式：让 Claude Code 帮你安装 / Let Claude Code Install It
+ChatMemory 早期版本聚焦“导出、清洗、生成报告”。v1.4 在此基础上建立了完整的知识图谱与知识治理链路。
 
-**中文**: 直接对 Claude Code 说：
+### 新一代知识处理能力
 
+- **对话线程分离**：依据时间窗口、回复关系和文本相似度，降低多人并行讨论造成的上下文串线。
+- **候选知识生成**：从问答、陈述、决策和共同出现关系中生成高召回候选。
+- **语义实体抽取**：识别工具、人物、概念、决策和资源五类实体。
+- **17 类关系体系**：覆盖使用、依赖、实现、配置、比较、替代、矛盾、上下文等知识连接。
+- **实体归并**：跨群合并别名与重复实体，并将低置信度结果留给人工复核。
+- **矛盾处理**：发现冲突主张，并将关系标记为 `preferred`、`normal` 或 `deprecated`。
+- **双轴知识校准**：通过 `maturity_state` 与 `freshness_weight` 区分线索、成长知识、稳定知识和归档知识。
+- **Schema v4 校验**：在写入知识库前检查实体、关系、置信度和引用完整性。
+- **混合召回与图遍历**：从关键词种子向相关人物、工具和概念扩展，而不是只返回一行文本。
+- **项目上下文装配**：根据项目描述生成相关知识子图、可用能力和待补知识缺口。
+
+### Obsidian 原生知识空间
+
+ChatMemory 会生成可以直接打开的 Obsidian Vault：
+
+```text
+vaults/default/
+├── concepts/       # 概念与方法
+├── people/         # 人物与专家线索
+├── tools/          # 工具、模型与平台
+├── decisions/      # 决策与结论
+├── resources/      # 链接、论文与资料
+├── _moc/           # 自动维护的知识地图
+├── _timeline/      # 按日期组织的知识演化
+└── .obsidian/      # Graph View / Juggl 配置
 ```
-"帮我安装 ChatMemory 插件并完成初始化"
+
+每个知识节点都可以包含 Frontmatter 元数据、双向链接、来源消息、证据数量、成熟状态与更新时间。你可以继续在 Obsidian 中编辑、连接和扩展它，而不是被锁定在某个不可迁移的云端系统里。
+
+> 当前版本采用 **Markdown + JSON/JSONL + Obsidian Vault** 构成文件型知识数据库。它具备增量更新、Manifest、实体合并和图谱索引，但尚未内置 SQLite、向量数据库或云数据库服务。
+
+---
+
+## 🧠 核心能力
+
+| 能力层 | 功能 | 主要实现 |
+|---|---|---|
+| 数据接入 | 微信 WeFlow API、QQ OneBot API | `wechat_export.py`、`qq_export.py` |
+| 消息理解 | XML 解析、噪声过滤、碎片合并、问答保护 | `chat_cleaner.py`、`message_normalizer.py` |
+| 链接知识化 | GitHub / 网页 / 微信文章展开，Robots 与 SSRF 防护 | `link_expander.py` |
+| 线程重建 | 回复候选、时间窗口、相似度与置信度分层 | `thread_disentangler.py` |
+| 图谱生成 | 候选实体、候选关系、语义分析 | `candidate_generator.py`、`semantic_analyzer.py` |
+| 知识治理 | 实体归并、矛盾处理、成熟度与新鲜度校准 | `entity_resolver.py`、`contradiction_resolver.py`、`graph_calibrator.py` |
+| 质量门禁 | Schema v4 与 17 类关系注册表 | `schema_validator.py`、`relation_registry.py` |
+| 私人知识库 | Vault、MOC、时间线、双向链接、增量写入 | `obsidian_writer.py` |
+| 跨群融合 | 多群图谱合并、候选复核、Vault 同步 | `vault_merger.py` |
+| 知识使用 | 图遍历、混合召回、项目上下文装配 | `graph_traversal.py`、`context_assembler.py` |
+| 深度研究 | NotebookLM 周报、专题报告、思维导图 | `chatmemory_notebooklm.py` |
+
+---
+
+## 🏗️ 全链路架构
+
+```mermaid
+flowchart LR
+    A["微信 / QQ"] --> B["本地 API 导出"]
+    B --> C["统一消息格式"]
+    C --> D["六阶段清洗"]
+    D --> E["对话线程分离"]
+    E --> F["候选实体与关系"]
+    F --> G["语义知识图谱"]
+    G --> H["实体归并与矛盾处理"]
+    H --> I["成熟度 / 新鲜度校准"]
+    I --> J{"Schema v4 校验"}
+    J -->|通过| K["Obsidian 私人知识库"]
+    J -->|需修复| F
+    K --> L["知识搜索与图遍历"]
+    K --> M["项目上下文装配"]
+    K --> N["NotebookLM 深度分析"]
+    N --> O["日报 / 周报 / 专题 / 思维导图"]
 ```
 
-Claude Code 会自动：克隆仓库 → 运行初始化脚本 → 安装依赖 → 指导 WeFlow (微信) / QCE (QQ) 和 notebooklm 配置。
+### 数据所有权
 
-**English**: Simply tell Claude Code: `"Install the ChatMemory plugin and set it up for me."` It will clone, init, install deps, and guide you through WeFlow (WeChat) / QCE (QQ) + notebooklm setup.
+```text
+你的聊天记录
+  → 你的本地缓存
+  → 你的知识图谱
+  → 你的 Obsidian Vault
+  → 由你决定是否上传 NotebookLM
+```
 
-### 手动安装 / Manual Installation
+NotebookLM 是可选增强能力。仅使用 Obsidian 知识库时，主要数据处理与知识文件均保留在本地。
 
-**中文**:
-```bash
-# 1. 克隆仓库
+---
+
+## 📦 最终产物
+
+| 产物 | 格式 | 用途 |
+|---|---|---|
+| 清洗对话 | TXT | 去噪、合并并保留上下文的可读记录 |
+| 知识卡片 | JSON | 主题、参与者、锚点与来源消息 |
+| 候选图谱 | JSON | 线程、实体候选、关系候选和时间线 |
+| 校准图谱 | JSON Schema v4 | 实体、关系、证据、成熟度与新鲜度 |
+| 私人知识库 | Obsidian Vault | 可编辑、可迁移、可导航的长期知识空间 |
+| 合并图谱 | JSON / JSONL | 跨群实体归并与人工复核候选 |
+| 项目上下文 | Markdown / JSON | 面向具体项目的知识子图与缺口 |
+| 分析报告 | PDF | 日报、周报和专题深度报告 |
+| 思维导图 | JSON | NotebookLM 或本地降级生成的结构化导图 |
+
+---
+
+## ⚡ 快速开始
+
+### 环境要求
+
+- Windows 10/11；
+- Python 3.7+；
+- 微信数据源：WeFlow 4.5.1；
+- QQ 数据源：QCE / NapCatQQ；
+- 可选：Obsidian；
+- 可选：NotebookLM CLI。
+
+### 安装
+
+```powershell
+# 1. 克隆项目
+cd E:\
 git clone https://github.com/head-tea/chatmemory.git
 cd chatmemory
 
-# 2. 一键初始化（创建目录 + 配置）
+# 2. 初始化目录、配置与 Obsidian 模板
 python setup.py init
 
 # 3. 安装 Python 依赖
 pip install -r requirements.txt
-pip install notebooklm-py
 
-# 4. 安装数据源（二选一或都装）
-# WeFlow (微信): 下载 WeFlow-4.5.1-x64-Setup.exe → 安装到 E:\chatmemory\tool\WeFlow\
-# QCE (QQ):    下载 NapCat-QCE-Windows-x64-v5.5.64.zip → 解压到 E:\chatmemory\tool\QCE\
-
-# 5. 设置环境变量（WeFlow 需要，QCE 不需要）
-set CHATMEMORY_WEFLOW_TOKEN=你的WeFlow_API_Token
-
-# 6. notebooklm 认证
-notebooklm login
-
-# 7. 验证所有依赖就绪
+# 4. 检查环境
 python setup.py check
 ```
 
-**English**:
-```bash
-git clone https://github.com/head-tea/chatmemory.git
-cd chatmemory
-python setup.py init
-pip install -r requirements.txt
-pip install notebooklm-py
-# WeFlow (WeChat): Download WeFlow-4.5.1-x64-Setup.exe → install to E:\chatmemory\tool\WeFlow\
-# QCE (QQ):       Download NapCat-QCE zip → extract to E:\chatmemory\tool\QCE\
-set CHATMEMORY_WEFLOW_TOKEN=your_token   # WeFlow only
-notebooklm login
-python setup.py check
+微信用户需要配置 WeFlow Token：
+
+```powershell
+$env:CHATMEMORY_WEFLOW_TOKEN="你的 Token"
+```
+
+详细安装、WeFlow/QCE 配置与故障排查见 [TUTORIAL.md](TUTORIAL.md)。
+
+---
+
+## 🎬 三分钟建立第一个私人知识库
+
+### 1. 导出聊天
+
+```powershell
+# 微信
+python scripts/wechat_export.py --contact "群名" --days 7
+
+# QQ
+python scripts/qq_export.py --contact "群名" --days 7
+```
+
+也可以使用 `--all` 导出全部会话，或增加 `--exact` 进行精确名称匹配。
+
+### 2. 清洗并生成 Obsidian 知识库
+
+```powershell
+python scripts/chat_cleaner.py "cache/raw_exports/群名/导出文件.txt" --obsidian
+```
+
+只生成知识图谱，不继续常规输出：
+
+```powershell
+python scripts/chat_cleaner.py "导出文件.txt" --obsidian-only
+```
+
+全量重建或指定 Vault：
+
+```powershell
+python scripts/chat_cleaner.py "导出文件.txt" --obsidian --no-incremental
+python scripts/chat_cleaner.py "导出文件.txt" --obsidian --vault-path "D:/MyKnowledgeVault"
+```
+
+### 3. 合并多个群聊的知识
+
+```powershell
+python scripts/vault_merger.py merge --generate-vault
+python scripts/vault_merger.py candidates --verbose
+python scripts/vault_merger.py sync
+```
+
+### 4. 为新项目装配上下文
+
+```powershell
+python scripts/chat_cleaner.py "导出文件.txt" --obsidian --assemble "构建一个面向科研团队的多智能体文献分析系统"
+```
+
+### 5. 可选：连接 NotebookLM
+
+```powershell
+python scripts/chatmemory_notebooklm.py inspect
+python scripts/chatmemory_notebooklm.py upload --group "群名" --notebooklm-enrich
+python scripts/chatmemory_notebooklm.py weekly --group "群名" --notebooklm-enrich
+python scripts/chatmemory_notebooklm.py deep --group "群名" --anchor "关键词" --notebooklm-enrich
+python scripts/chatmemory_notebooklm.py mind-map --group "群名"
+```
+
+也可以一条命令完成图谱生成与 NotebookLM 上传：
+
+```powershell
+python scripts/chat_cleaner.py "导出文件.txt" --obsidian-then-notebooklm
 ```
 
 ---
 
-## 🔧 管道架构 / Pipeline
+## 🧩 Claude Code 子技能
 
-```
-┌─────────────────────────────────────────────────────────┐
-│    WeFlow HTTP API (127.0.0.1:5031)    │  OneBot API (:3001)   │
-│    微信桌面端 → 聊天数据源              │  QQ NT → 聊天数据源    │
-└────────────────────┬───────────────────┴──────────────────────┘
-                     │  原始 TXT 导出 / Raw TXT export (统一格式)
-                     ▼
-┌─────────────────────────────────────────────────────────┐
-│            6 阶段清洗管道 / 6-Stage Cleaning              │
-│  阶段0 解析 Parse → 结构化消息对象                        │
-│  阶段1 过滤 Filter → 去表情/图片/寒暄                     │
-│  阶段2 合并 Merge  → 碎片拼接 + Q&A 配对                   │
-│  阶段3 展开 Expand → URL 内容抓取 (SSRF 防护)              │
-│  阶段4 聚类 Cluster → @mention 主题聚合                    │
-│  阶段5 输出 Output → 清洗文本 + 知识卡片                    │
-│  阶段6 指标 Metrics → 审计报告 + 统计                      │
-└────────────────────┬────────────────────────────────────┘
-                     │  清洗后文本 / Cleaned transcript
-                     ▼
-┌─────────────────────────────────────────────────────────┐
-│          NotebookLM 深度分析 / Deep Analysis              │
-│  inspect → render → upload → weekly / deep / mind-map   │
-│  输出: PDF 报告 + JSON 思维导图                            │
-└─────────────────────────────────────────────────────────┘
-```
+执行 `python setup.py init` 会自动安装微信、QQ 与 Obsidian 三个核心 Skill；仓库还提供以下可选知识搜索、升级与复核 Skill，可按需复制到 Claude Code Skills 目录：
+
+| 命令 | 用途 |
+|---|---|
+| `/chatmemory-wechat` | 微信导出与清洗 |
+| `/chatmemory-qq` | QQ 导出与清洗 |
+| `/chatmemory-obsidian` | 生成 Obsidian 私人知识库 |
+| `/chatmemory-obsidian-then-notebooklm` | 图谱与 NotebookLM 联动 |
+| `/chatmemory-obsidian-upgrade` | 升级并重新校准旧图谱 |
+| `/cm-obsidian-search` | 搜索知识库 |
+| `/cm-obsidian-fd-expert` | 发现相关专家线索 |
+| `/cm-obsidian-weak` | 查找知识缺口 |
+| `/cmv-check-wx-qq` | 复核跨群实体合并候选 |
+
+完整 Skill 说明见 [SKILL.md](SKILL.md)。
 
 ---
 
-## 🧹 清洗策略 / Cleaning Strategy
+## 📁 项目结构
 
-**中文**: 6 阶段清洗管道将嘈杂的群聊数据转化为结构化情报。
-
-| 阶段 | 功能 | 示例 |
-|------|------|------|
-| **0. 解析** | 从原始 TXT 提取时间戳、发送者、URL、转发文章标题 | `[12:00] 张三: 这篇文章不错` → 结构化消息 |
-| **1. 噪声过滤** | 去除表情、图片占位、单字寒暄。**保护问答上下文**：保留对问题的简短回答 | `[OK]`→删除；`过拟合`→保留（技术关键词） |
-| **2. 碎片合并** | 2 分钟内同一人的连续短消息拼接 | `"不是""改了之后""会不触发"` → `"不是。改了之后也会不触发"` |
-| **3. 链接展开** | 抓取 URL 内容。SSRF 防护 + robots.txt 遵守 | 微信文章 → 标题 + 前 500 字摘要 |
-| **4. 主题聚合** | 30 分钟窗口内按 @mention 和关键词聚类 | 5 条散乱消息 → `【主题: Claude Code 记忆系统】` |
-| **5. 输出** | 生成清洗文本 + 知识卡片 JSON | 直接上传 NotebookLM |
-| **6. 指标** | 统计：保留率、主题数、URL 展开成功/失败 | `450→242 (53.8%), 5个主题, 7张卡片` |
-
-**核心设计理念**:
-- 保守去噪：宁留勿删
-- 问答保护：不删除对问题的简短回答
-- 技术关键词感知："收敛了""batch=32" 不会被删除
-- SSRF 安全：DNS 解析 → IP 验证后才发起请求
-
-**English**: The 6-stage pipeline transforms noisy group chat into structured intelligence. Conservative noise removal keeps what matters. Question-context protection keeps short answers. Technical keywords like "converged" or "batch=32" are never removed. SSRF-safe: DNS lookup → IP validation before every fetch.
-
----
-
-## 🧠 深度分析 / Deep Analysis
-
-**中文**: 清洗完成后，文本送入 Google NotebookLM 进行 AI 深度分析。
-
-### 分析模式
-
-| 命令 | 生成内容 | 适用场景 |
-|------|----------|----------|
-| `weekly` | 全景周报：主题覆盖、参与者分析、关键洞察 | 团队每周摘要 |
-| `deep --anchor "关键词"` | 特定主题的深度挖掘 | 聚焦某个话题的专题研究 |
-| `mind-map` | 结构化 JSON 思维导图 | 知识图谱可视化 |
-
-### 工作流程
-
-1. **Inspect** — 扫描可用的已清洗群组及其统计
-2. **Render** — 生成 `topic_index.md` + 优化的 AI 提示词
-3. **Upload** — 创建 NotebookLM 笔记本，上传数据源（超过 25 万字符自动分块）
-4. **Generate** — NotebookLM AI 以 `briefing-doc` 或 `custom` 格式生成报告
-5. **Download** — 下载 Markdown → 通过 `fpdf2` 转换为 PDF（支持中日韩字体）
-
-### 蒸馏接口 / Distillation Interface
-
-**中文**: 为了让后来的开发者能够基于本插件的输出结果进行二次创作，我们保留了**蒸馏接口**。清洗后的知识卡片 (`_knowledge_cards.json`) 和清洗文本 (`_cleaned.txt`) 采用开放格式，可以被任何 LLM 或下游工具消费。
-
-```bash
-# 直接使用清洗后的数据，不依赖 NotebookLM
-python scripts/chatmemory_notebooklm.py weekly --group "群名" --fallback
-```
-
-我们欢迎社区基于这套数据格式开发更多分析工具、可视化面板、或接入其他 AI 模型。
-
-**English**: We preserve a **distillation interface** to enable downstream developers to build upon this plugin's outputs. The knowledge cards (`_knowledge_cards.json`) and cleaned transcripts use open formats consumable by any LLM or tool. Community contributions building on this data format — new analysis tools, visualization dashboards, or other AI model integrations — are warmly welcomed.
-
----
-
-## 📂 项目结构 / Project Structure
-
-```
+```text
 chatmemory/
-├── README.md
-├── setup.py                    ← 一键初始化 + 依赖检查
-├── config.json                 ← 统一配置
-├── cleaning_rules.json         ← 清洗规则定义
-├── requirements.txt            ← Python 依赖
-├── deps/
-│   ├── url-md.exe              ← 微信文章抓取工具
-│   └── WeFlow-4.5.1-x64-Setup.exe  ← (GitHub Release 附件)
-├── assets/
-│   ├── image1.png              ← 🎈
-│   └── exemple1.png            ← 产出示例
-└── scripts/
-    ├── config_loader.py        ← 统一配置入口
-    ├── utils.py                ← 共享工具
-    ├── wechat_launch.py        ← WeFlow (微信) 自动启动
-    ├── wechat_export.py        ← 微信聊天记录导出
-    ├── qq_launch.py            ← QCE (QQ) 自动启动
-    ├── qq_export.py            ← QQ 聊天记录导出 (OneBot)
-    ├── chat_cleaner.py         ← 6 阶段清洗管道
-    ├── message_normalizer.py   ← 消息解析器（共享）
-    ├── link_expander.py        ← URL 展开（SSRF 安全）
-    ├── chatmemory_notebooklm.py ← NotebookLM 深度分析
-    └── daily_report.py         ← 日报 PDF 生成
+├── scripts/
+│   ├── wechat_export.py          # 微信导出
+│   ├── qq_export.py              # QQ 导出
+│   ├── chat_cleaner.py           # 主清洗与知识库管道
+│   ├── thread_disentangler.py    # 对话线程分离
+│   ├── candidate_generator.py    # 候选知识生成
+│   ├── semantic_analyzer.py      # 本地语义分析
+│   ├── graph_extractor.py        # 图谱抽取与降级流程
+│   ├── entity_resolver.py        # 实体归并
+│   ├── contradiction_resolver.py # 矛盾处理
+│   ├── graph_calibrator.py       # 知识校准
+│   ├── schema_validator.py       # Schema 质量门禁
+│   ├── obsidian_writer.py        # Vault 写入
+│   ├── vault_merger.py           # 跨群图谱融合
+│   ├── graph_traversal.py        # 类型化图遍历
+│   ├── context_assembler.py      # 项目上下文装配
+│   └── chatmemory_notebooklm.py  # NotebookLM 分析
+├── obsidian_template/            # Obsidian 模板与图谱配置
+├── sub-skills/                   # Claude Code 工作流技能
+├── config.json                   # 统一配置
+├── cleaning_rules.json           # 清洗策略
+├── architecture.md               # 架构细节
+└── TUTORIAL.md                   # 完整教程
 ```
 
 ---
 
-## 🔒 安全 / Security
+## 🔐 隐私、安全与责任边界
 
-| 层面 / Layer | 措施 / Measure |
-|-------------|-----------------|
-| **Token** | 环境变量 `CHATMEMORY_WEFLOW_TOKEN`，无硬编码回退 |
-| **Token 传输** | `Authorization: Bearer` header（绝不在 URL 中传递） |
-| **URL 展开** | DNS 解析 → IP 验证 → 拦截 loopback/private/link-local |
-| **重定向 SSRF** | 每次重定向跳转前重新验证目标 IP |
-| **路径安全** | 所有文件写入限制在项目根目录内 |
-| **文件 IO** | `mkstemp` + `os.replace` 原子写入 |
-| **文件名** | CON/NUL/PRN 保留名检测 |
+### 本地优先
+
+- 原始导出、清洗结果、图谱和 Vault 默认保存在本地；
+- Token 通过环境变量读取，不应写入仓库；
+- 缓存、聊天记录、生成 Vault、密钥和本地工具均由 `.gitignore` 排除；
+- 外部上传仅在用户主动使用 NotebookLM 功能时发生。
+
+### 网络内容安全
+
+链接展开模块会检查 `robots.txt`，遵守 Robots Exclusion Protocol（RFC 9309），并对私有地址、Loopback、Link-local 和其他潜在 SSRF 目标进行限制。项目不会通过伪装浏览器或绕过访问控制来获取内容。
+
+### 合法使用
+
+请仅处理你拥有或已获得授权的数据：
+
+- ✅ 分析自己的聊天记录；
+- ✅ 处理研究或团队中获得明确授权的数据；
+- ❌ 未经同意收集或公开他人的私人聊天；
+- ❌ 绕过平台访问控制或违反适用法律与服务条款；
+- ❌ 将知识图谱中的自动推断当作未经复核的事实。
+
+ChatMemory 提供知识整理与分析能力，不替代事实核验、法律判断或专业决策。
 
 ---
 
-## ⭐ 项目星标 / Star History
+## 🌍 当前边界
+
+- 数据接入工具目前主要面向 Windows；
+- WeFlow 与 QQ 客户端兼容性受上游版本影响；
+- 语义图谱包含规则与模型推断结果，重要知识应保留来源并人工复核；
+- 文件型知识数据库适合个人与中小规模团队，超大规模数据仍需要未来的数据库与向量检索后端；
+- Obsidian Graph View 的呈现效果取决于 Vault 规模及插件配置。
+
+---
+
+## 📚 文档
+
+- [新手教程](TUTORIAL.md)
+- [系统架构](architecture.md)
+- [Claude Code Skill](SKILL.md)
+- [清洗与知识图谱配置](config.json)
+- [清洗策略](cleaning_rules.json)
+
+---
+
+## 🙏 致谢
+
+ChatMemory 建立在 WeFlow、QQChatExporter / NapCatQQ、Obsidian、NotebookLM、Claude Code 以及 Python 开源生态之上。感谢所有帮助用户重新拥有自己数据与知识的工具作者。
 
 <p align="center">
-    <a href="https://star-history.com/#head-tea/chatmemory&Date">
-        <img src="https://api.star-history.com/svg?repos=head-tea/chatmemory&type=Date"
-             alt="Star History Chart" width="600">
-    </a>
-</p>
-<p align="center"><em>▲ 替换 head-tea/chatmemory 为实际仓库路径后即可显示 / Replace with actual repo path</em></p>
-
----
-
-## 🙏 致谢 / Acknowledgements
-
-- **[WeFlow](https://weflow.app)** — 感谢 WeFlow 团队提供的卓越微信 HTTP API 基础设施 / for the excellent WeChat HTTP API infrastructure
-- **[QQChatExporter](https://github.com/shuakami/qq-chat-exporter)** — 感谢 QCE 提供的 QQ 聊天记录导出能力和内置 NapCatQQ 集成 / for QQ chat export and built-in NapCatQQ
-- **LYQ** — 感谢慷慨的额度支持，使得大规模测试和验证成为可能 / for generous quota support enabling extensive testing
-- **[notebooklm-py](https://github.com/teng-lin/notebooklm-py)** — NotebookLM 自动化 CLI 工具
-- **[fpdf2](https://github.com/py-pdf/fpdf2)** — 纯 Python PDF 生成库
-- **所有贡献者与社区** — 感谢每一位使用和反馈的朋友 / All contributors and the community
-
----
-
-## 📄 许可证 / License
-
-MIT License — 详见 [LICENSE](LICENSE) 文件。
-
----
-
-<p align="center">
-  <sub>以 ❤️ 为 AI 科研社区构建 · 请负责任使用 · Built with ❤️ for the AI research community · Use responsibly</sub>
+  <strong>Your conversations are temporary. Your knowledge does not have to be.</strong><br>
+  <sub>把对话留在当下，把知识带向未来。</sub>
 </p>

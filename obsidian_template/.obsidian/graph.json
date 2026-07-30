@@ -1,0 +1,29 @@
+{
+  "collapse-filter": false,
+  "search": "",
+  "showTags": true,
+  "showAttachments": true,
+  "hideUnresolved": false,
+  "showOrphans": true,
+  "collapse-color-groups": false,
+  "colorGroups": [
+    {"query": "path:tools",       "color": {"a": 1, "rgb": 4876153}},
+    {"query": "path:concepts",    "color": {"a": 1, "rgb": 8308048}},
+    {"query": "path:people",      "color": {"a": 1, "rgb": 15243706}},
+    {"query": "path:decisions",   "color": {"a": 1, "rgb": 10179958}},
+    {"query": "path:resources",   "color": {"a": 1, "rgb": 9807270}},
+    {"query": "path:_timeline",   "color": {"a": 1, "rgb": 15257809}},
+    {"query": "path:_moc",        "color": {"a": 1, "rgb": 15158332}}
+  ],
+  "collapse-display": true,
+  "showArrow": true,
+  "textFadeMultiplier": 0,
+  "nodeSizeMultiplier": 1,
+  "lineSizeMultiplier": 1,
+  "collapse-forces": true,
+  "centerStrength": 0.518713248970312,
+  "repelStrength": 10,
+  "linkStrength": 1,
+  "linkDistance": 250,
+  "scale": 1
+}

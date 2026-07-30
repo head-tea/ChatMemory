@@ -2,7 +2,8 @@
 name: chatmemory-wechat
 description: >-
   Export WeChat chat records via WeFlow HTTP API. Auto-launches WeFlow,
-  exports chats, then hands off to the shared ChatMemory cleaning + NotebookLM pipeline.
+  exports chats, then hands off to the shared ChatMemory pipeline
+  (cleaning → knowledge graph → NotebookLM).
   Use /chatmemory-wechat for WeChat-specific export workflows.
 ---
 
@@ -26,14 +27,21 @@ python chatmemory/scripts/wechat_export.py --contact "群名" --exact
 ```
 
 ### 3. 后续管道
-导出后的 TXT 交给共享管道处理（参见 `/chatmemory`）：
-- `chatmemory/scripts/chat_cleaner.py` — 6阶段清洗
-- `chatmemory/scripts/chatmemory_notebooklm.py` — NotebookLM 深度分析
+导出后的 TXT 交给共享管道处理：
+- **清洗**: `chatmemory/scripts/chat_cleaner.py input.txt`
+- **知识图谱 (v1.2+)**: `chatmemory/scripts/chat_cleaner.py input.txt --obsidian`
+- **知识图谱 + NotebookLM (v1.3)**: `chatmemory/scripts/chat_cleaner.py input.txt --obsidian-then-notebooklm`
+- **NotebookLM 深度分析**: `chatmemory/scripts/chatmemory_notebooklm.py`
 
 ## 触发方式
 - "/chatmemory-wechat"
 - "导出微信聊天记录"
 - "备份微信群聊"
+
+## 相关子命令
+- `/chatmemory-qq` — QQ 导出
+- `/chatmemory-obsidian` — 知识图谱生成
+- `/cm-obsidian-search` — 图谱搜索与检索
 
 ## 依赖
 - WeFlow 4.5.1 → `E:\chatmemory\tool\WeFlow\WeFlow.exe`
