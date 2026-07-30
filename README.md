@@ -124,13 +124,7 @@ vaults/default/
 ## 🏗️ 全链路架构
 
 <p align="center">
-  <a href="assets/chatmemory-full-pipeline.drawio" title="下载可编辑的 draw.io 源文件">
-    <img src="assets/chatmemory-full-pipeline.png" alt="ChatMemory 从聊天记录到 Obsidian 私人知识库的全链路架构" width="100%">
-  </a>
-</p>
-
-<p align="center">
-  <sub>点击架构图可下载并编辑 draw.io 源文件。</sub>
+  <img src="assets/chatmemory-full-pipeline.png" alt="ChatMemory 从聊天记录到 Obsidian 私人知识库的全链路架构" width="100%">
 </p>
 
 ### 数据所有权
