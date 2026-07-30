@@ -1,0 +1,20 @@
+{
+  "edgeColors": {
+    "supersedes":   {"color": "#C0392B", "width": 4, "style": "solid"},
+    "decides":      {"color": "#E74C3C", "width": 3, "style": "solid"},
+    "uses":         {"color": "#4A90D9", "width": 2, "style": "solid"},
+    "depends_on":   {"color": "#F1C40F", "width": 2, "style": "solid"},
+    "implements":   {"color": "#2ECC71", "width": 2, "style": "solid"},
+    "compares":     {"color": "#9B59B6", "width": 2, "style": "solid"},
+    "discovered":   {"color": "#1ABC9C", "width": 2, "style": "solid"},
+    "alternative_to":{"color": "#E8913A", "width": 2, "style": "dashed"},
+    "example_of":   {"color": "#27AE60", "width": 1, "style": "dashed"},
+    "configured_in":{"color": "#3498DB", "width": 1, "style": "dashed"},
+    "shares":       {"color": "#E67E22", "width": 1, "style": "dotted"},
+    "part_of":      {"color": "#8E44AD", "width": 1, "style": "dotted"},
+    "has_field":    {"color": "#BDC3C7", "width": 1, "style": "dotted"},
+    "mentions":     {"color": "#95A5A6", "width": 1, "style": "dashed"},
+    "related_to":   {"color": "#BDC3C7", "width": 0.5, "style": "dashed", "opacity": 0.3}
+  },
+  "propertyName": "link_type"
+}

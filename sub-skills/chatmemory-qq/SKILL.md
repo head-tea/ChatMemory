@@ -2,7 +2,8 @@
 name: chatmemory-qq
 description: >-
   Export QQ chat records via QCE + NapCatQQ (OneBot HTTP API). Auto-launches QCE,
-  exports chats, then hands off to the shared ChatMemory cleaning + NotebookLM pipeline.
+  exports chats, then hands off to the shared ChatMemory pipeline
+  (cleaning → knowledge graph → NotebookLM).
   Use /chatmemory-qq for QQ-specific export workflows.
 ---
 
@@ -26,21 +27,23 @@ python chatmemory/scripts/qq_export.py --contact "群名" --exact
 ```
 
 ### 3. 后续管道
-导出后的 TXT 格式与微信完全一致，交给共享管道处理（参见 `/chatmemory`）：
-- `chatmemory/scripts/chat_cleaner.py` — 6阶段清洗（微信/QQ通用）
-- `chatmemory/scripts/chatmemory_notebooklm.py` — NotebookLM 深度分析
+导出后的 TXT 格式与微信完全一致，交给共享管道处理：
+- **清洗**: `chatmemory/scripts/chat_cleaner.py input.txt`
+- **知识图谱 (v1.2+)**: `chatmemory/scripts/chat_cleaner.py input.txt --obsidian`
+- **知识图谱 + NotebookLM (v1.3)**: `chatmemory/scripts/chat_cleaner.py input.txt --obsidian-then-notebooklm`
+- **NotebookLM 深度分析**: `chatmemory/scripts/chatmemory_notebooklm.py`
 
 ## 触发方式
 - "/chatmemory-qq"
 - "导出QQ聊天记录"
 - "备份QQ群聊"
 
+## 相关子命令
+- `/chatmemory-wechat` — 微信导出
+- `/chatmemory-obsidian` — 知识图谱生成
+- `/cm-obsidian-search` — 图谱搜索与检索
+
 ## 依赖
 - QCE v5.5+ → `E:\chatmemory\tool\QCE\NapCat-QCE-Windows-x64\launcher-user.bat`
 - QQ NT 9.9
 - 无需 Token（OneBot localhost 白名单）
-
-## 与其他命令的关系
-- `/chatmemory` — 查看完整项目文档和通用清洗/分析管道
-- `/chatmemory-wechat` — 微信专用导出
-- `/chatmemory-qq` — QQ 专用导出（本命令）

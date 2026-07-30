@@ -6,6 +6,9 @@ fpdf2>=2.7
 
 # PDF generation (pure Python, no native deps)
 
+# Obsidian Knowledge Graph (v1.2)
+hanlp>=2.1
+
 # WeFlow HTTP API + link expansion
 # (stdlib only: urllib, json, hashlib, subprocess)
 

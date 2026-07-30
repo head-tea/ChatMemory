@@ -53,5 +53,31 @@
   "output": {
     "include_audit_samples": true,
     "max_audit_samples": 20
+  },
+
+  "obsidian": {
+    "_comment": "Obsidian private knowledge base generation (v1.4)",
+    "enabled": false,
+    "vault_path": "E:/chatmemory/vaults/default",
+    "template_path": "E:/chatmemory/obsidian_template",
+    "topic_threshold": 3,
+    "relationship_types": [
+      "uses", "depends_on", "implements", "configured_in",
+      "has_field", "mentions", "compares", "shares",
+      "decides", "discovered", "alternative_to", "supersedes",
+      "example_of", "part_of", "related_to"
+    ],
+    "incremental": true,
+    "confidence_threshold": 0.4,
+    "graph_analysis": {
+      "max_candidates_per_batch": 50,
+      "output_format": "graph.json"
+    },
+    "backup_enabled": true,
+    "manifest_stale_days": 7,
+    "export": {
+      "_comment": "Target vault for export_to_vault(). Leave empty to keep vaults independent.",
+      "target_vault_path": ""
+    }
   }
 }

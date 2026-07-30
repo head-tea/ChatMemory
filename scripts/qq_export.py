@@ -15,6 +15,15 @@ sys.path.insert(0, os.path.join(SKILL_DIR, 'scripts'))
 
 from utils import ONEBOT_API, RAW_EXPORT_DIR, EXPORTS_DIR, safe_filename
 
+# ── v1.3: Force UTF-8 on Windows to prevent console encoding issues ──
+if sys.platform == "win32":
+    for s in (sys.stdout, sys.stderr):
+        if hasattr(s, "reconfigure"):
+            try:
+                s.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
 os.makedirs(RAW_EXPORT_DIR, exist_ok=True)
 os.makedirs(EXPORTS_DIR, exist_ok=True)
 
@@ -90,38 +99,48 @@ def is_api_ready():
 
 
 def launch_qq():
-    """If OneBot not running, launch QCE via qq_launch pattern."""
-    import subprocess
-    if is_api_ready():
-        return True
+    """If OneBot not running, launch QCE via qq_launch (v1.3: unified path).
 
-    from config_loader import QCE_LAUNCHER, QCE_DIR
-    if not os.path.isfile(QCE_LAUNCHER):
-        print(f"[!] QCE launcher not found: {QCE_LAUNCHER}")
-        return False
-
-    print("[*] QCE not running, launching...")
+    Delegates to qq_launch.launch() so process precheck, visible window,
+    and UTF-8 fixes are applied consistently regardless of entry point.
+    """
     try:
-        subprocess.Popen(
-            [QCE_LAUNCHER],
-            shell=True,
-            cwd=QCE_DIR,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except Exception as e:
-        print(f"[!] Cannot launch QCE: {e}")
-        return False
-
-    print("[*] Waiting for OneBot API...", end='', flush=True)
-    for i in range(90):
-        time.sleep(1)
+        from qq_launch import launch as _qq_launch
+        return _qq_launch()
+    except ImportError:
+        # Fallback if qq_launch module not available
+        import subprocess, platform
         if is_api_ready():
-            print(" ready!")
             return True
-        print('.', end='', flush=True)
-    print(" timeout!")
-    return False
+
+        from config_loader import QCE_LAUNCHER, QCE_DIR
+        if not os.path.isfile(QCE_LAUNCHER):
+            print(f"[!] QCE launcher not found: {QCE_LAUNCHER}")
+            return False
+
+        print("[*] QCE not running, launching...")
+        try:
+            if platform.system() == "Windows":
+                subprocess.Popen(
+                    ["cmd", "/c", "start", f'"{os.path.basename(QCE_LAUNCHER)}"', QCE_LAUNCHER],
+                    cwd=QCE_DIR, shell=False)
+            else:
+                subprocess.Popen(
+                    QCE_LAUNCHER, shell=True, cwd=QCE_DIR,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:
+            print(f"[!] Cannot launch QCE: {e}")
+            return False
+
+        print("[*] Waiting for OneBot API...", end='', flush=True)
+        for i in range(90):
+            time.sleep(1)
+            if is_api_ready():
+                print(" ready!")
+                return True
+            print('.', end='', flush=True)
+        print(" timeout!")
+        return False
 
 
 def get_groups(keyword=None):
@@ -185,31 +204,39 @@ def export_group(group, output_dir, days=None):
 
     print(f"  [{name}] Fetching...", end='', flush=True)
 
+    # v1.3.4: QQ OneBot's get_group_msg_history returns messages in reverse
+    # chronological order. The 'count' parameter directly controls how many
+    # messages to return (not a page size). message_seq-based pagination does
+    # NOT work for backward traversal (API returns messages AFTER the given
+    # seq, not before). Solution: request a large count to get all messages
+    # in a single call. Dedup by message_id as safety net.
+    MAX_COUNT = 10000
+    body = {"group_id": group_id, "count": MAX_COUNT}
+    resp = api("get_group_msg_history", body)
+    msgs = resp.get('data', {}).get('messages', [])
+    total_raw = len(msgs)
+
+    if total_raw >= MAX_COUNT:
+        import logging
+        log = logging.getLogger('chatmemory.cleaner')
+        log.warning(f"Group {name}: API returned {total_raw} messages "
+                    f"(max requested {MAX_COUNT}) — history may be truncated")
+
+    # Dedup by message_id
+    seen_ids = set()
     all_msgs = []
-    batch = 100
-    last_seq = None
-
-    while True:
-        body = {"group_id": group_id, "count": batch}
-        if last_seq is not None:
-            body["message_seq"] = last_seq
-
-        resp = api("get_group_msg_history", body)
-        msgs = resp.get('data', {}).get('messages', [])
-        if not msgs:
-            break
-
-        all_msgs.extend(msgs)
-
-        # Paginate: use the oldest message's seq - 1
-        oldest_seq = min(m['message_seq'] for m in msgs)
-        if oldest_seq == last_seq:
-            break
-        last_seq = oldest_seq - 1
-
-        if len(msgs) < batch:
-            break
-        time.sleep(0.15)
+    for m in msgs:
+        mid = str(m.get('serverId') or m.get('msgId') or m.get('localId') or '')
+        if not mid:
+            sender = m.get('sender', '')
+            if isinstance(sender, dict):
+                uid = sender.get('user_id', '')
+            else:
+                uid = str(sender)
+            mid = f"{m.get('time','')}_{uid}_{m.get('message','')[:30]}"
+        if mid not in seen_ids:
+            seen_ids.add(mid)
+            all_msgs.append(m)
 
     # Client-side date filter
     if cutoff_ts:

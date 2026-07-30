@@ -10,6 +10,7 @@ Usage:
 """
 import sys, os, re, json, time, argparse
 from datetime import datetime, timedelta
+from pathlib import Path
 from collections import defaultdict
 import logging
 try:
@@ -27,6 +28,9 @@ from config_loader import (
     QA_MAX_FUP, QA_MAX_GAP, QA_QUICK_GAP, TOPIC_WINDOW, AUDIT_MAX,
     LINK_EXPANSION_ENABLED, LINK_GITHUB_API, LINK_WECHAT_URLMD,
     LINK_MAX_CONCURRENT, LINK_CACHE_TTL,
+    # v1.2 Obsidian
+    OBSIDIAN_ENABLED, OBSIDIAN_VAULT_PATH, OBSIDIAN_TEMPLATE_PATH,
+    OBSIDIAN_INCREMENTAL,
 )
 
 # Backward-compatible aliases with underscore prefix
@@ -93,6 +97,44 @@ def parse_txt(filepath):
     xml_buffer = []
     in_xml = False
 
+    def _flush_xml_buffer(buffer):
+        """Process a closed XML buffer: update stats and attach title/URLs."""
+        xml_text_raw = '\n'.join(buffer)
+        xml_stats['found'] += 1
+
+        # v1.4: skip WeChat system events (poke/拍了拍, type 62)
+        if '<patinfo>' in xml_text_raw or '<type>62</type>' in xml_text_raw:
+            xml_stats['skipped_system'] = xml_stats.get('skipped_system', 0) + 1
+            return
+        overflowed = len(xml_text_raw.encode('utf-8')) > 500000
+        if overflowed:
+            xml_stats['overflowed'] = xml_stats.get('overflowed', 0) + 1
+
+        appmsg = None if overflowed else (_mn_appmsg(xml_text_raw) if _USE_NORMALIZER else None)
+        if appmsg and appmsg.get('title'):
+            xml_stats['parsed_ok'] += 1
+            if messages:
+                messages[-1]['forward_title'] = appmsg.get('title')
+                messages[-1]['raw_content'] += '\n' + xml_text_raw
+                for u in appmsg.get('_all_urls', []):
+                    if u not in messages[-1].get('urls', []):
+                        messages[-1].setdefault('urls', []).append(u)
+            return
+
+        title_match = re.search(r'<title>([^<]+)</title>', xml_text_raw)
+        if title_match:
+            xml_stats['parsed_ok'] += 1
+            if messages:
+                messages[-1]['forward_title'] = title_match.group(1)
+                if not overflowed:
+                    messages[-1]['raw_content'] += '\n' + xml_text_raw
+            return
+
+        xml_stats['failed'] += 1
+        if len(xml_stats['failed_samples']) < 5:
+            prefix = f'[OVERFLOW {len(xml_text_raw.encode("utf-8"))//1024}KB] ' if overflowed else ''
+            xml_stats['failed_samples'].append(prefix + xml_text_raw[:200])
+
     for line in lines:
         stripped = line.strip()
         if not stripped:
@@ -110,46 +152,7 @@ def parse_txt(filepath):
             xml_text_raw = '\n'.join(xml_buffer)
             if '</msg>' in stripped or len(xml_text_raw.encode('utf-8')) > 500000:
                 in_xml = False
-                xml_stats['found'] += 1
-                if len(xml_text_raw.encode('utf-8')) <= 500000:
-                    xml_text = xml_text_raw
-                    # Parse via shared AppMsg parser (ElementTree + regex fallback)
-                    appmsg = _mn_appmsg(xml_text) if _USE_NORMALIZER else None
-                    if appmsg and appmsg.get('title'):
-                        xml_stats['parsed_ok'] += 1
-                        if messages:
-                            messages[-1]['forward_title'] = appmsg.get('title')
-                            messages[-1]['raw_content'] += '\n' + xml_text
-                            # Merge URLs from parsed AppMsg (e.g. thumb_url, contenturl)
-                            for u in appmsg.get('_all_urls', []):
-                                if u not in messages[-1].get('urls', []):
-                                    messages[-1].setdefault('urls', []).append(u)
-                    else:
-                        # Fallback: regex title extraction for malformed XML
-                        title_match = re.search(r'<title>([^<]+)</title>', xml_text)
-                        if title_match:
-                            xml_stats['parsed_ok'] += 1
-                            if messages:
-                                messages[-1]['forward_title'] = title_match.group(1)
-                                messages[-1]['raw_content'] += '\n' + xml_text
-                        else:
-                            xml_stats['failed'] += 1
-                            if len(xml_stats['failed_samples']) < 5:
-                                xml_stats['failed_samples'].append(xml_text[:200])
-                else:
-                    # Byte overflow: still try regex extraction on partial buffer
-                    xml_stats['overflowed'] = xml_stats.get('overflowed', 0) + 1
-                    fallback_title = re.search(r'<title>([^<]+)</title>', xml_text_raw)
-                    if fallback_title:
-                        xml_stats['parsed_ok'] += 1
-                        if messages:
-                            messages[-1]['forward_title'] = fallback_title.group(1)
-                    else:
-                        xml_stats['failed'] += 1
-                        if len(xml_stats['failed_samples']) < 5:
-                            xml_stats['failed_samples'].append(
-                                f'[OVERFLOW {len(xml_text_raw.encode("utf-8"))//1024}KB] '
-                                + xml_text_raw[:150])
+                _flush_xml_buffer(xml_buffer)
                 xml_buffer = []
             continue
 
@@ -182,13 +185,10 @@ def parse_txt(filepath):
 
         messages.append(parsed)
 
-    # P0-fix: flush unclosed XML buffer at EOF (avoids silently dropping
-    # trailing forwarded-article content when file ends inside an XML block)
+    # P0-fix: flush unclosed XML buffer at EOF
     if in_xml and xml_buffer:
-        xml_text_raw = '\n'.join(xml_buffer)
-        title_match = re.search(r'<title>([^<]+)</title>', xml_text_raw)
-        if title_match and messages:
-            messages[-1]['forward_title'] = title_match.group(1)
+        _flush_xml_buffer(xml_buffer)
+        xml_buffer = []
 
     return messages, xml_stats
 
@@ -590,8 +590,8 @@ def _new_topic(msg, anchor):
         'end_time': msg['timestamp'],
         'participants': {msg['sender']},
         'messages': [msg],
-        'urls': [],
-        '_mention_set': set(),
+        'urls': list(msg.get('urls', [])),
+        '_mention_set': set(msg.get('_mentions', set())),
     }
 
 
@@ -771,19 +771,48 @@ def main():
     parser.add_argument('--outdir', default=None, help='Output directory')
     parser.add_argument('--skip-links', action='store_true', help='Skip link classification')
     parser.add_argument('--sender', default=None, help='Filter output to a specific sender (partial match)')
+    # v1.2 Obsidian knowledge graph
+    parser.add_argument('--obsidian', action='store_true',
+                        help='Generate Obsidian knowledge graph vault after cleaning')
+    parser.add_argument('--obsidian-only', action='store_true',
+                        help='Only generate Obsidian vault (skip NotebookLM-compatible output)')
+    parser.add_argument('--vault-path', default=None,
+                        help='Override vault path from config')
+    parser.add_argument('--no-incremental', action='store_true',
+                        help='Force full vault regeneration (disable incremental mode)')
+    parser.add_argument('--obsidian-force-stale', action='store_true',
+                        help='Allow vault generation from stale graph.json (safety override)')
+    parser.add_argument('--obsidian-then-notebooklm', action='store_true',
+                        help='After vault generation, auto-upload to NotebookLM with KG enrichment (v1.3)')
+    parser.add_argument('--assemble', type=str, default=None, metavar='DESC',
+                        help='After vault gen, assemble project context for the given description (v1.3)')
+    parser.add_argument('--platform', default=None, choices=['wechat', 'qq'],
+                        help='Source platform (wechat/qq). Adds source metadata to graph.')
+    parser.add_argument('--group-id', default=None,
+                        help='Group identifier for multi-source vault merging (v1.3)')
     args = parser.parse_args()
 
     if not os.path.exists(args.input):
         log.error(f" {args.input} not found")
         sys.exit(1)
 
-    outdir = args.outdir or os.path.dirname(args.input)
+    try:
+        from config_loader import CLEANED_DIR as _def_outdir
+        default_outdir = str(_def_outdir)
+    except ImportError:
+        default_outdir = os.path.dirname(args.input) or '.'
+    outdir = args.outdir or default_outdir
     os.makedirs(outdir, exist_ok=True)
 
     base = os.path.splitext(os.path.basename(args.input))[0]
     cleaned_path = os.path.join(outdir, f"{base}_cleaned.txt")
     cards_path = os.path.join(outdir, f"{base}_knowledge_cards.json")
     metrics_path = os.path.join(outdir, f"{base}_metrics.json")
+    # v1.3 Obsidian output paths (per-group naming for multi-source merge)
+    graph_suffix = f"_{args.group_id}" if args.group_id else ""
+    candidates_path = os.path.join(outdir, f"{base}_candidates.json")
+    graph_path = os.path.join(outdir, f"{base}{graph_suffix}_graph.json")
+    obsidian_vault_path = args.vault_path or str(OBSIDIAN_VAULT_PATH)
 
     log.info("=== Chat Cleaner ===")
     log.info(f"Input: {args.input}")
@@ -855,9 +884,142 @@ def main():
         'total_urls_in_topics': len(all_topic_urls),
     }
 
-    # Phase 5: Output
-    write_transcript(merged, cleaned_path)
-    write_knowledge_cards(topics, merged, link_info, cards_path, len(raw))
+    # ── Phase 4-NEW: Obsidian candidate extraction (v1.2→v1.3) ──
+    candidates = None
+    obsidian_active = args.obsidian or args.obsidian_only or args.obsidian_then_notebooklm or OBSIDIAN_ENABLED
+
+    # v1.3.2: pre-define effective_graph so --assemble can use it outside obsidian block
+    merged_graph = os.path.join(outdir, "merged_graph.json")
+    effective_graph = merged_graph if os.path.exists(merged_graph) else graph_path
+
+    if obsidian_active:
+        from graph_extractor import run_phase4_new as extract_graph_candidates
+        candidates = extract_graph_candidates(topics, merged, link_info)
+        with open(candidates_path, 'w', encoding='utf-8') as f:
+            json.dump(candidates, f, indent=2, ensure_ascii=False, default=str)
+        log.info(f"Phase 4-NEW (Candidates): {candidates_path} "
+                 f"({candidates['stats']['total_candidates']} candidates, "
+                 f"{candidates['stats']['total_threads']} threads)")
+
+        # v1.3: also generate v2 candidates for richer entity extraction
+        candidates_v2_path = os.path.join(outdir, f"{base}_candidates_v2.json")
+        try:
+            from candidate_generator import generate_kg_candidates
+            candidates_v2 = generate_kg_candidates(
+                candidates.get('threads', []), merged, link_info)
+            with open(candidates_v2_path, 'w', encoding='utf-8') as f:
+                json.dump(candidates_v2, f, indent=2, ensure_ascii=False, default=str)
+            log.info(f"Phase 4.5-NEW (Candidates v2): {candidates_v2_path} "
+                     f"({candidates_v2['stats']['total_entity_candidates']} entities, "
+                     f"{candidates_v2['stats']['total_relation_candidates']} relations)")
+        except ImportError:
+            log.info("Phase 4.5-NEW (Candidates v2): skipped (candidate_generator not available)")
+
+        # Phase 5-NEW: Automated Claude Code semantic analysis (v1.2 compat)
+        from graph_extractor import _build_analysis_prompt, _run_claude_analysis
+        analysis_prompt = _build_analysis_prompt(
+            candidates_path, graph_path, candidates_v2_path)
+        status = _run_claude_analysis(analysis_prompt, graph_path,
+                                       timeout_seconds=600,
+                                       candidates_v2_path=candidates_v2_path)
+        if status in ("ok", "fallback"):
+            label = "Claude" if status == "ok" else "rule-based fallback"
+            log.info(f"Phase 5-NEW ({label}): graph generated → {graph_path}")
+        elif status == "stale":
+            log.warning("Phase 5-NEW: all methods failed — using restored previous graph "
+                        "(calibration skipped to preserve original timestamps)")
+            candidates = None  # skip Phase 5.5 calibration for stale graph
+        else:  # "fail"
+            log.error("Phase 5-NEW: no graph.json produced — skipping vault phase")
+            candidates = None
+
+        # Phase 5.5-NEW: v1.3 Calibration + Schema Validation
+        if candidates is not None and os.path.exists(graph_path):
+            try:
+                from graph_calibrator import calibrate_graph
+                from schema_validator import validate_graph_file
+
+                graph_draft = json.loads(Path(graph_path).read_text(encoding='utf-8'))
+                graph_final = calibrate_graph(graph_draft, candidates)
+                # Also resolve contradictions
+                try:
+                    from contradiction_resolver import (detect_contradictions,
+                                                        apply_contradiction_states)
+                    cgroups = detect_contradictions(
+                        graph_final.get('entities', []),
+                        graph_final.get('relationships', []))
+                    graph_final = apply_contradiction_states(graph_final, cgroups)
+                except ImportError:
+                    pass
+
+                Path(graph_path).write_text(
+                    json.dumps(graph_final, indent=2, ensure_ascii=False),
+                    encoding='utf-8')
+
+                try:
+                    errors = validate_graph_file(Path(graph_path), strict=False)
+                except Exception as e:
+                    log.error(f"Phase 5.6-NEW (Schema): validation crashed: {e}")
+                    errors = [str(e)]
+                if errors:
+                    log.error(f"Phase 5.6-NEW (Schema): {len(errors)} validation error(s) — ABORTING vault generation")
+                    for e in errors[:5]:
+                        log.error(f"  - {e}")
+                    candidates = None  # Block vault generation
+                else:
+                    log.info("Phase 5.6-NEW (Schema): graph.json validated (v4)")
+                log.info(f"Phase 5.5-NEW (Calibrate): {graph_final['calibration']['total_entities']} entities, "
+                         f"{graph_final['calibration']['total_relationships']} relationships")
+                # v1.3: inject source metadata for multi-source vault merging
+                if args.platform and args.group_id:
+                    graph_final.setdefault("source", {})["platform"] = args.platform
+                    graph_final["source"]["group_id"] = args.group_id
+                    graph_final["source"]["group_name"] = base.replace("_cleaned", "")
+                    graph_final["source"]["source_id"] = f"{args.platform}:{args.group_id}"
+                    Path(graph_path).write_text(
+                        json.dumps(graph_final, indent=2, ensure_ascii=False),
+                        encoding='utf-8')
+                    log.info(f"Phase 5.5-NEW (Source): {graph_final['source']['source_id']}")
+            except ImportError:
+                log.info("Phase 5.5-NEW (Calibrate): skipped (v1.3 modules not available)")
+            except Exception as e:
+                log.error(f"Phase 5.5-NEW (Calibrate): failed — {e}")
+                candidates = None  # Block vault generation on calibration failure
+
+        # Phase 6-NEW: Obsidian vault generation
+        # (effective_graph defined at top level for use by --assemble too)
+        if candidates is not None and os.path.exists(effective_graph):
+            # Staleness check: graph must be newer than or equal to candidates
+            graph_mtime = os.path.getmtime(effective_graph)
+            candidates_mtime = os.path.getmtime(candidates_path) if os.path.exists(candidates_path) else 0
+            if graph_mtime < candidates_mtime and not args.obsidian_force_stale:
+                log.error("Phase 6-NEW (Vault): REFUSING to generate from stale graph.json "
+                          "(older than candidates.json).")
+                log.error("  → Re-run Claude Code analysis to produce fresh graph.json, or")
+                log.error("  → Use --obsidian-force-stale to override this safety check.")
+                sys.exit(1)
+
+            from obsidian_writer import generate_vault as generate_obsidian_vault
+            incremental = not args.no_incremental and OBSIDIAN_INCREMENTAL
+            vault_stats = generate_obsidian_vault(
+                Path(effective_graph), Path(candidates_path),
+                Path(obsidian_vault_path), OBSIDIAN_TEMPLATE_PATH,
+                incremental=incremental
+            )
+            log.info(f"Phase 6-NEW (Vault): {obsidian_vault_path}")
+            log.info(f"  Created: {vault_stats['counts']['created']}, "
+                     f"Updated: {vault_stats['counts']['updated']}, "
+                     f"Skipped: {vault_stats['counts']['skipped']}")
+            m['obsidian'] = vault_stats['counts']
+        else:
+            log.info("Phase 6-NEW (Vault): skipped (graph.json not yet generated by Claude)")
+            log.info(f"  → After Claude analysis, run:")
+            log.info(f"  → python scripts/obsidian_writer.py {graph_path} {candidates_path} {obsidian_vault_path}")
+
+    # Phase 5: Output (skip if obsidian-only)
+    if not args.obsidian_only:
+        write_transcript(merged, cleaned_path)
+        write_knowledge_cards(topics, merged, link_info, cards_path, len(raw))
 
     # ── Sender-filtered output ───────────────────────────────────────────
     if args.sender:
@@ -879,6 +1041,52 @@ def main():
             log.info(f"  Sender cards: {sender_cards} ({len(sender_topics)} topics)")
         else:
             log.info(f"  Sender '{args.sender}': no matching messages found")
+
+    # ── v1.3 Project Context Assembly ──
+    if args.assemble and os.path.exists(graph_path):
+        try:
+            from context_assembler import assemble_project_context, render_context_markdown
+            assemble_out = os.path.join(outdir, f"{base}_project_context.md")
+            context = assemble_project_context(args.assemble, Path(effective_graph))
+            md = render_context_markdown(context)
+            with open(assemble_out, 'w', encoding='utf-8') as f:
+                f.write(md)
+            rs = context.get('readiness_summary', {})
+            log.info(f"v1.3 Context Assembly: {assemble_out}")
+            log.info(f"  Ready: {rs.get('ready', 0)} | Review: {rs.get('review', 0)} | Gaps: {rs.get('gap', 0)}")
+            log.info(f"  Subgraph: {context['stats']['subgraph_nodes']} nodes, {context['stats']['subgraph_edges']} edges")
+        except ImportError:
+            log.info("v1.3 Context Assembly: skipped (context_assembler not available)")
+
+    # ── v1.3 Obsidian → NotebookLM auto-pipeline ──
+    if args.obsidian_then_notebooklm and os.path.exists(graph_path):
+        log.info("v1.3 Obsidian → NotebookLM: auto-triggering upload with KG enrichment...")
+        try:
+            import subprocess, shutil
+            nblm_bin = shutil.which("notebooklm") or "notebooklm"
+            # Derive group name from input file
+            group_name = os.path.splitext(os.path.basename(args.input))[0]
+            # Remove _cleaned suffix if present
+            if group_name.endswith("_cleaned"):
+                group_name = group_name[:-8]
+            result = subprocess.run(
+                [sys.executable, os.path.join(os.path.dirname(__file__), "chatmemory_notebooklm.py"),
+                 "upload", "--group", group_name, "--notebooklm-enrich"],
+                capture_output=True, text=True, timeout=300,
+                cwd=os.path.dirname(os.path.dirname(__file__)),
+            )
+            if result.returncode == 0:
+                log.info(f"v1.3 Obsidian → NotebookLM: upload completed")
+            else:
+                log.warning(f"v1.3 Obsidian → NotebookLM: upload failed (exit {result.returncode})")
+                if result.stderr:
+                    log.warning(f"  stderr: {result.stderr[:200]}")
+        except FileNotFoundError:
+            log.info("v1.3 Obsidian → NotebookLM: skipped (notebooklm CLI not found)")
+        except subprocess.TimeoutExpired:
+            log.warning("v1.3 Obsidian → NotebookLM: timed out after 300s")
+        except Exception as e:
+            log.warning(f"v1.3 Obsidian → NotebookLM: error: {e}")
 
     # Collect audit samples
     audit = {

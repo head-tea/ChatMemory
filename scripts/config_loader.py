@@ -17,17 +17,17 @@ def _load() -> dict:
     with open(_CONFIG_PATH, 'r', encoding='utf-8') as f:
         return json.load(f)
 
-def _resolve_env(value: str) -> str:
+def _resolve_env(value: str, required: bool = True) -> str:
     """Resolve 'env:VAR_NAME' references to environment variables."""
     if isinstance(value, str) and value.startswith("env:"):
         var = value[4:]
         val = os.environ.get(var)
-        if not val:
+        if not val and required:
             raise RuntimeError(
                 f"Environment variable {var} is not set "
                 f"(required by {_CONFIG_PATH})."
             )
-        return val
+        return val or ""
     return value
 
 _cfg = _load()
@@ -45,7 +45,7 @@ NOTEBOOKLM_DIR  = CACHE_DIR / "notebooklm"
 
 WEFLOW_EXE      = _cfg["weflow"]["exe_path"]
 WEFLOW_API      = _cfg["weflow"]["api_base"]
-WEFLOW_TOKEN    = _resolve_env(_cfg["weflow"]["token"])
+WEFLOW_TOKEN    = _resolve_env(_cfg["weflow"]["token"], required=False)
 
 # ═══ OneBot (QQ via NapCatQQ) ═══════════════════════════════════════════════
 
@@ -80,6 +80,29 @@ LINK_CACHE_TTL  = _cfg["cleaning"]["link_expansion"]["cache_ttl_hours"]
 # ═══ Output ══════════════════════════════════════════════════════════════════
 
 AUDIT_MAX       = _cfg["output"]["max_audit_samples"]
+
+# ═══ Obsidian Knowledge Graph (v1.2) ═══════════════════════════════════════════
+
+OBSIDIAN_ENABLED          = _cfg.get("obsidian", {}).get("enabled", False)
+OBSIDIAN_VAULT_PATH       = Path(_resolve_env(
+    _cfg.get("obsidian", {}).get("vault_path", str(PROJECT_ROOT / "vaults" / "default"))
+))
+OBSIDIAN_TEMPLATE_PATH    = Path(
+    _cfg.get("obsidian", {}).get("template_path", str(PROJECT_ROOT / "obsidian_template"))
+)
+OBSIDIAN_TOPIC_THRESHOLD  = _cfg.get("obsidian", {}).get("topic_threshold", 3)
+OBSIDIAN_RELATIONSHIP_TYPES = _cfg.get("obsidian", {}).get("relationship_types", [
+    "uses", "depends_on", "implements", "configured_in",
+    "has_field", "mentions", "compares", "shares",
+    "decides", "discovered", "alternative_to", "supersedes",
+    "example_of", "part_of", "related_to",
+])
+OBSIDIAN_INCREMENTAL      = _cfg.get("obsidian", {}).get("incremental", True)
+OBSIDIAN_CONFIDENCE_THRESHOLD = _cfg.get("obsidian", {}).get("confidence_threshold", 0.4)
+OBSIDIAN_MAX_CANDIDATES_PER_BATCH = _cfg.get("obsidian", {}).get("graph_analysis", {}).get("max_candidates_per_batch", 50)
+OBSIDIAN_BACKUP_ENABLED   = _cfg.get("obsidian", {}).get("backup_enabled", True)
+OBSIDIAN_MANIFEST_STALE   = _cfg.get("obsidian", {}).get("manifest_stale_days", 7)
+OBSIDIAN_EXPORT_TARGET    = _cfg.get("obsidian", {}).get("export", {}).get("target_vault_path", "")
 
 # ═══ Extra: url-md path ═════════════════════════════════════════════════════
 

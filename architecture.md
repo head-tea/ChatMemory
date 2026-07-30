@@ -5,12 +5,14 @@
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                        Claude Code                           │
-│  /chatmemory-wechat → 微信    /chatmemory-qq → QQ            │
+│  /chatmemory-wechat /chatmemory-qq /chatmemory-obsidian      │
 └──────────────┬──────────────────────────────────────────────┘
                │ ① launch.py → 启动数据源
                │ ② export.py → API 拉取消息 → 统一 TXT 格式
                │ ③ chat_cleaner.py → 6 阶段清洗 (微信/QQ通用)
                │ ④ chatmemory_notebooklm.py → NotebookLM 分析
+               │ ⑤ graph_extractor.py → 候选抽取 + Claude 分析
+               │ ⑥ obsidian_writer.py → Obsidian vault 知识图谱
                ▼
 ┌──────────────┴──────────────────────────────────────────────┐
 │          WeFlow (微信 :5031)    │   QCE+NapCat (QQ :3001)    │
@@ -34,25 +36,49 @@
 │  Phase 5: 输出 → cleaned.txt + knowledge_cards.json          │
 │  Phase 6: 指标 → metrics.json + 审计采样                     │
 │                                                              │
+│  ── v1.2 Obsidian 分支 (--obsidian) ──                       │
+│  Phase 4-NEW: 候选抽取 → graph_extractor.py                  │
+│    ├─ 4a. 线程分离 (5min窗口 + bigram相似度)                 │
+│    ├─ 4b. 共指标记 (代词/指示词检测)                         │
+│    ├─ 4c. 三元组候选 (Q&A/陈述/决策) → candidates.json       │
+│    └─ 4d. 时间轴索引 (按日期聚合)                            │
+│  Phase 5-NEW: Claude 语义分析 → graph.json                   │
+│    ├─ 5a. 实体归一化 + 5b. 共指消解                          │
+│    ├─ 5c. 客体裂变 + 5d. 隐式关系发现                        │
+│    └─ 5e. 权重/成熟度 + 5f. 目录分配+MOC                     │
+│  Phase 6-NEW: Vault 写入 → obsidian_writer.py                │
+│    ├─ 6a. 实体 .md (YAML frontmatter + [[wikilink]])         │
+│    ├─ 6b. 边染色 (Juggl [link_type:: xxx] 内联字段)         │
+│    ├─ 6c. MOC 更新 + 6d. _timeline/ 日条目                   │
+│    └─ 6e. 增量模式 (跳过未变实体, 追加新事件)                │
+│                                                              │
 │  规则: cleaning_rules.json  配置: config.json                │
 │  XML: 500KB 字节限 + regex title fallback                    │
 │  Link: ThreadPoolExecutor 并发 (max_concurrent 从 config)     │
 └──────────────┬───────────────────────────────────────────────┘
                │
-               ▼
-┌──────────────────────────────────────────────────────────────┐
-│              NotebookLM 分析 (chatmemory_notebooklm.py)       │
-│                                                              │
-│  inspect → render → upload → weekly/deep/mind-map            │
-│                                                              │
-│  上传: 自动分块 (>250K) + manifest 幂等                      │
-│  报告: NotebookLM generate → download .md → fpdf2 → .pdf    │
-│  导图: NotebookLM generate → download .json                  │
-│  输出: exports/wechat/{群名}/{run_id}/                       │
-│        ├── reports/*.pdf + *.md                              │
-│        ├── mindmaps/*.json                                   │
-│        └── manifest/run_manifest.json                        │
-└──────────────────────────────────────────────────────────────┘
+               ├──────────────────────────────────────┐
+               ▼                                      ▼
+┌──────────────────────────────────┐  ┌──────────────────────────┐
+│  NotebookLM 分析                  │  │  Obsidian Vault (v1.2)    │
+│  (chatmemory_notebooklm.py)      │  │  vaults/default/          │
+│                                  │  │  ├── tools/    (🔵蓝)     │
+│  inspect → render → upload       │  │  ├── concepts/ (🟢绿)     │
+│  → weekly/deep/mind-map          │  │  ├── people/   (🟠橙)     │
+│                                  │  │  ├── decisions/(🟣紫)     │
+│  上传: 自动分块 + manifest 幂等   │  │  ├── resources/(⚪灰)     │
+│  报告: NotebookLM → fpdf2 → .pdf │  │  ├── _timeline/(🟡黄)     │
+│  导图: NotebookLM → .json        │  │  ├── _moc/     (🔴红)     │
+│                                  │  │  └── .obsidian/graph.json │
+│  --notebooklm-enrich (v1.2)      │  │       juggl.json          │
+│  从 graph.json 增强分析输入      │  │                           │
+│                                  │  │  15种关系类型着色边:       │
+│  输出: exports/{platform}/       │  │  supersedes=🔴深红加粗    │
+│        {群名}/{run_id}/          │  │  uses=🔵蓝 depends=🟡黄   │
+│        ├── reports/*.pdf + *.md  │  │  related_to=⚪灰虚半透明   │
+│        ├── mindmaps/*.json       │  │                           │
+│        └── manifest/             │  │  Graph View → 知识网络    │
+└──────────────────────────────────┘  └──────────────────────────┘
 ```
 
 ## 目录结构
@@ -89,6 +115,13 @@ E:\chatmemory\
 │   │           └── manifest/  ← run_manifest.json
 │   └── qq/                    ← QQ (预留)
 │
+│
+├── vaults/
+│   └── default/                ← Obsidian 知识图谱 vault (v1.2)
+│       ├── .obsidian/           ← 插件配置 (Dataview+Breadcrumbs+Juggl)
+│       ├── _templates/          ← 笔记模板
+│       ├── _moc/                ← 内容地图 (Home/Tools/People/...)
+
 ├── tool/
 │   ├── WeFlow/                ← WeFlow v4.5.1
 │   ├── decrypt-wc/
@@ -104,7 +137,9 @@ E:\chatmemory\
         ├── chat_cleaner.py         ← 6 阶段清洗 (500KB XML)
         ├── message_normalizer.py   ← 共享解析器
         ├── link_expander.py        ← URL 展开 (SSRF 防护 + 并发)
-        └── chatmemory_notebooklm.py ← NotebookLM 管道 (6 命令)
+        ├── chatmemory_notebooklm.py ← NotebookLM 管道 (6 命令)
+        ├── graph_extractor.py    ← v1.2: 候选抽取 (Phase 4-NEW)
+        └── obsidian_writer.py    ← v1.2: Obsidian vault 写入 (Phase 6-NEW)
 ```
 
 ## 数据流
@@ -131,10 +166,27 @@ chatmemory_notebooklm.py
     ├── upload → NotebookLM (topic_index + transcript)
     ├── weekly → generate briefing-doc → download → PDF
     ├── deep   → generate custom → download → PDF
-    └── mind-map → generate → download → JSON
+    ├── mind-map → generate → download → JSON
+    └── --notebooklm-enrich → 从 graph.json 增强分析 (v1.2)
          │
          ▼
     exports/wechat/{群名}/{run_id}/
+
+──────────────────────────────────────────────────────────
+Obsidian 知识图谱分支 (v1.2, --obsidian):
+    candidates.json
+         │
+         ▼
+    Claude Code 语义分析 → graph.json
+         │
+         ▼
+    obsidian_writer.py
+         │
+         ▼
+    vaults/default/
+    ├── tools/ concepts/ people/ decisions/ resources/
+    ├── _timeline/
+    └── _moc/
 ```
 
 ## 安全架构
@@ -156,6 +208,8 @@ chatmemory_notebooklm.py
 | WeFlow | 4.5.1 | 微信数据源 + HTTP API |
 | Python | 3.13.0 | 所有脚本运行环境 |
 | fpdf2 | >=2.7 | PDF 生成 (纯 Python) |
+| hanlp | >=2.1 | 中文 NLP: 分词/NER/共指标记 (v1.2) |
+| Obsidian | >=1.0 | 知识图谱 vault 呈现 (v1.2) |
 | notebooklm CLI | 0.5.0 | NotebookLM 操作 |
 | url-md | 0.2.0 | 微信文章抓取 |
 

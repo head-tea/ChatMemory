@@ -272,8 +272,14 @@ def _make_date_str() -> str:
 
 
 def render_topic_index(cards_path: Path, metrics_path: Optional[Path],
-                       cfg: Config) -> str:
+                       cfg: Config, graph_json_path: Optional[Path] = None) -> str:
     """Convert knowledge_cards.json + metrics.json → Markdown index for NotebookLM.
+
+    Args:
+      cards_path: Path to knowledge_cards.json
+      metrics_path: Optional path to metrics.json
+      cfg: Config instance
+      graph_json_path: Optional path to graph.json for KG enrichment (v1.2)
 
     Returns the Markdown string (does NOT write to disk here; caller saves it).
     """
@@ -326,6 +332,63 @@ def render_topic_index(cards_path: Path, metrics_path: Optional[Path],
         "> 5. 区分: **[事实]** = transcript 中明确陈述 / **[观点]** = 参与者个人看法 / **[推断]** = 基于上下文的合理推论",
     ])
 
+    # ── v1.2 Knowledge Graph Enrichment ──
+    if graph_json_path and graph_json_path.is_file():
+        try:
+            graph = json.loads(graph_json_path.read_text(encoding='utf-8'))
+            entities = graph.get('entities', [])
+            relationships = graph.get('relationships', [])
+            lines.append("\n---\n")
+            lines.append("## Knowledge Graph Enrichment (v1.2)\n")
+            lines.append("The following entities and relationships were extracted from conversation context:\n")
+
+            # High-confidence evergreen entities (v1.3: maturity_state preferred)
+            evergreen = [e for e in entities
+                        if (e.get('maturity_state', e.get('maturity')) == 'evergreen'
+                            and e.get('confidence', 0) >= 0.8)]
+            if evergreen:
+                lines.append("### High-Confidence Knowledge (evergreen, confidence >= 0.8)\n")
+                for ent in sorted(evergreen, key=lambda e: e.get('reference_count', 0), reverse=True):
+                    ent_rels = [r for r in relationships if r.get('source') == ent['entity_id'] or r.get('target') == ent['entity_id']]
+                    lines.append(f"- **{ent['name']}** ({ent.get('type', 'concept')}, {ent.get('reference_count', 0)} refs): {ent.get('description', '')}")
+                    for r in ent_rels[:3]:
+                        lines.append(f"  - {r.get('type', 'related_to')} → {r.get('description', '')}")
+
+            # Emerging topics (seed/sprout) (v1.3: maturity_state preferred)
+            emerging = [e for e in entities
+                       if (e.get('maturity_state', e.get('maturity')) in ('seed', 'sprout'))]
+            if emerging:
+                lines.append("\n### Emerging Topics (seed/sprout)\n")
+                for ent in sorted(emerging, key=lambda e: e.get('reference_count', 0), reverse=True)[:10]:
+                    ms = ent.get('maturity_state', ent.get('maturity', '?'))
+                    lines.append(f"- **{ent['name']}** ({ent.get('type', 'concept')}, {ms}, {ent.get('reference_count', 0)} refs)")
+
+            # Knowledge gaps
+            gaps = [e for e in entities if e.get('confidence', 1.0) < 0.5]
+            if gaps:
+                lines.append("\n### Knowledge Gaps (low confidence, needs investigation)\n")
+                for ent in gaps[:5]:
+                    lines.append(f"- **{ent['name']}** (confidence: {ent.get('confidence', 0):.1f}): {ent.get('description', '')}")
+
+            # Stats
+            types = {}
+            for e in entities:
+                t = e.get('type', 'concept')
+                types[t] = types.get(t, 0) + 1
+            maturities = {}
+            for e in entities:
+                m = e.get('maturity_state', e.get('maturity', 'seed'))
+                maturities[m] = maturities.get(m, 0) + 1
+
+            lines.append(f"\n### Graph Statistics\n")
+            lines.append(f"- {len(entities)} entities ({', '.join(f'{k}: {v}' for k, v in sorted(types.items()))})")
+            lines.append(f"- {len(relationships)} relationships")
+            lines.append(f"- Maturity: {', '.join(f'{k}: {v}' for k, v in sorted(maturities.items()))}")
+            lines.append(f"- Average confidence: {sum(e.get('confidence', 0) for e in entities) / max(1, len(entities)):.2f}")
+
+        except (json.JSONDecodeError, IOError, KeyError) as e:
+            lines.append(f"\n> KG enrichment skipped: could not read graph.json ({e})")
+
     return "\n".join(lines)
 
 
@@ -337,6 +400,59 @@ def _anchor_summary(card_list: list[dict]) -> list[str]:
         for a in c.get("anchors", []):
             cnt[a] += 1
     return [f"{a}({n})" for a, n in cnt.most_common(12)]
+
+
+def _find_graph_for_cards(cards_path):
+    """Find the best graph.json for a knowledge_cards file.
+
+    Search order (v1.3):
+      1. merged_graph.json in same directory
+      2. Exact name match: *_graph.json (strip _knowledge_cards.json suffix)
+      3. Glob fallback: *_*_graph.json, prefer latest mtime with valid schema v4
+    """
+    import glob as _glob
+    from pathlib import Path as _Path
+
+    parent = _Path(cards_path).parent
+
+    # Helper: validate graph is readable with schema v4
+    def _valid(p):
+        try:
+            import json as _json
+            d = _json.loads(p.read_text(encoding="utf-8"))
+            return d.get("schema_version", 0) >= 4
+        except Exception:
+            return False
+
+    # 1. merged_graph.json (multi-source) — with validation
+    merged = parent / "merged_graph.json"
+    if merged.is_file() and _valid(merged):
+        return merged
+
+    # 2. Exact name match — with validation
+    exact_name = cards_path.name.replace("_knowledge_cards.json", "_graph.json")
+    exact = parent / exact_name
+    if exact.is_file() and _valid(exact):
+        return exact
+
+    # 3. Glob fallback: any graph.json with matching base stem
+    base = cards_path.name.replace("_knowledge_cards.json", "")
+    candidates = []
+    for gf in _glob.glob(str(parent / f"{base}*_graph.json")):
+        p = _Path(gf)
+        try:
+            import json as _json
+            data = _json.loads(p.read_text(encoding="utf-8"))
+            if data.get("schema_version", 0) >= 4:
+                candidates.append((p, p.stat().st_mtime))
+        except Exception:
+            continue
+
+    if candidates:
+        candidates.sort(key=lambda x: x[1], reverse=True)
+        return candidates[0][0]
+
+    return None
 
 
 def render_weekly_prompt(group_name: str, topic_count: int, msg_count: int,
@@ -536,7 +652,15 @@ def cmd_render(cfg: Config, args: argparse.Namespace) -> int:
 
     if cards_path:
         log.info("Generating topic_index.md from %s", cards_path.name)
-        topic_index_md = render_topic_index(cards_path, metrics_path, cfg)
+        graph_path = None
+        if getattr(args, 'notebooklm_enrich', False):
+            graph_path = _find_graph_for_cards(cards_path)
+            if graph_path:
+                log.info("  KG enrichment: %s", graph_path.name)
+            else:
+                log.info("  KG enrichment: graph.json not found, skipping")
+                graph_path = None
+        topic_index_md = render_topic_index(cards_path, metrics_path, cfg, graph_path)
         ti_path = sources_dir / f"{safe_name}_topic_index.md"
         ti_path.write_text(topic_index_md, encoding='utf-8')
         print(f"  [OK] topic_index.md -> {ti_path}")
@@ -779,7 +903,15 @@ def cmd_upload(cfg: Config, args: argparse.Namespace) -> int:
     sources_dir.mkdir(parents=True, exist_ok=True)
 
     if cards_path:
-        topic_index_md = render_topic_index(cards_path, metrics_path, cfg)
+        graph_path = None
+        if getattr(args, 'notebooklm_enrich', False):
+            graph_path = _find_graph_for_cards(cards_path)
+            if graph_path:
+                log.info("  KG enrichment: %s", graph_path.name)
+            else:
+                log.info("  KG enrichment: graph.json not found, skipping")
+                graph_path = None
+        topic_index_md = render_topic_index(cards_path, metrics_path, cfg, graph_path)
         ti_path = sources_dir / f"{safe_name}_topic_index.md"
         ti_path.write_text(topic_index_md, encoding='utf-8')
         print(f"  [OK] topic_index.md ({group.get('topic_count', 0)} topics)")
@@ -1149,7 +1281,7 @@ def cmd_deep(cfg: Config, args: argparse.Namespace) -> int:
     print(f"  [OK] Markdown: {md_path}")
 
     pdf_path = reports_dir / f"{safe_name}_{date_str}_deep_{a_slug}.pdf"
-    if not args.dry_run:
+    if not getattr(args, 'dry_run', False):
         _md_to_pdf(md_path, pdf_path, title=f"{name} — {anchor} 深度分析")
         print(f"  [OK] PDF: {pdf_path}")
 
@@ -1333,6 +1465,7 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="Project root (default: E:\\chatmemory)")
     parser.add_argument("--language", default="zh_Hans",
                         help="Output language for NotebookLM (default: zh_Hans)")
+    # Add --language to each subcommand (defined later, referenced by name only after assignment)
 
     sub = parser.add_subparsers(dest="command", help="Pipeline stage")
 
@@ -1346,6 +1479,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_render.add_argument("--group", required=True, help="Group name (partial match)")
     p_render.add_argument("--anchor", default="all",
                           help="Anchor for deep prompt (default: all)")
+    p_render.add_argument("--notebooklm-enrich", action="store_true",
+                          help="Enrich topic index with Obsidian knowledge graph data (v1.2)")
 
     # upload (placeholder)
     p_upload = sub.add_parser("upload", help="Generate sources + upload to NotebookLM")
@@ -1354,6 +1489,8 @@ def _build_parser() -> argparse.ArgumentParser:
                           help="Generate source files only, skip upload")
     p_upload.add_argument("--force-new-notebook", action="store_true",
                           help="Always create a new notebook")
+    p_upload.add_argument("--notebooklm-enrich", action="store_true",
+                          help="Enrich uploaded sources with Obsidian knowledge graph data (v1.2)")
 
     # weekly (placeholder)
     p_weekly = sub.add_parser("weekly", help="Generate panoramic weekly report PDF")
@@ -1363,6 +1500,8 @@ def _build_parser() -> argparse.ArgumentParser:
                           help="Skip if output PDF already exists")
     p_weekly.add_argument("--dry-run", action="store_true",
                           help="Generate prompt + report only, skip PDF")
+    p_weekly.add_argument("--notebooklm-enrich", action="store_true",
+                          help="Enrich weekly report with Obsidian knowledge graph data (v1.2)")
 
     # deep (placeholder)
     p_deep = sub.add_parser("deep", help="Generate deep-dive topic report PDF")
@@ -1370,11 +1509,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_deep.add_argument("--anchor", help="Anchor keyword (e.g. codex, nature)")
     p_deep.add_argument("--topic-id", help="Comma-separated topic IDs (e.g. T001,T003)")
     p_deep.add_argument("--run-id", help="Reuse a specific run")
+    p_deep.add_argument("--notebooklm-enrich", action="store_true",
+                          help="Enrich deep report with Obsidian knowledge graph data (v1.2)")
 
     # mind-map
     p_mm = sub.add_parser("mind-map", help="Generate simple mind map (JSON)")
     p_mm.add_argument("--group", required=True, help="Group name (partial match)")
     p_mm.add_argument("--run-id", help="Reuse a specific run")
+
+    # Add --language to each subcommand (must be after subcommand definition)
+    for p in [p_render, p_upload, p_weekly, p_deep, p_mm]:
+        p.add_argument("--language", default=None, dest=f"_lang_{p.prog.replace(' ','_')}",
+                       help="Output language override (default: zh_Hans)")
 
     return parser
 
