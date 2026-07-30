@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/image1.png" alt="ChatMemory" width="680">
+  <img src="assets/chatmemory-hero-v1.4.png" alt="ChatMemory：把聊天精炼为私人知识库" width="960">
 </p>
 
 <h1 align="center">ChatMemory v1.4</h1>
@@ -123,24 +123,15 @@ vaults/default/
 
 ## 🏗️ 全链路架构
 
-```mermaid
-flowchart LR
-    A["微信 / QQ"] --> B["本地 API 导出"]
-    B --> C["统一消息格式"]
-    C --> D["六阶段清洗"]
-    D --> E["对话线程分离"]
-    E --> F["候选实体与关系"]
-    F --> G["语义知识图谱"]
-    G --> H["实体归并与矛盾处理"]
-    H --> I["成熟度 / 新鲜度校准"]
-    I --> J{"Schema v4 校验"}
-    J -->|通过| K["Obsidian 私人知识库"]
-    J -->|需修复| F
-    K --> L["知识搜索与图遍历"]
-    K --> M["项目上下文装配"]
-    K --> N["NotebookLM 深度分析"]
-    N --> O["日报 / 周报 / 专题 / 思维导图"]
-```
+<p align="center">
+  <a href="assets/chatmemory-full-pipeline.drawio" title="下载可编辑的 draw.io 源文件">
+    <img src="assets/chatmemory-full-pipeline.png" alt="ChatMemory 从聊天记录到 Obsidian 私人知识库的全链路架构" width="100%">
+  </a>
+</p>
+
+<p align="center">
+  <sub>点击架构图可下载并编辑 draw.io 源文件。</sub>
+</p>
 
 ### 数据所有权
 
